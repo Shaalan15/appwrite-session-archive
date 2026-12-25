@@ -1,0 +1,36 @@
+name: deploy-dashboard
+on:
+  push:
+    branches: [main]
+    paths:
+      - "dashboard/**"
+      - ".github/workflows/deploy.yml"
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build
+        working-directory: dashboard
+        env:
+          VITE_APPWRITE_ENDPOINT: "${{ vars.APPWRITE_ENDPOINT }}"
+          VITE_APPWRITE_PROJECT: "${{ vars.APPWRITE_PROJECT }}"
+        run: |
+          npm ci
+          npm run build
+          tar czf ../site.tar.gz -C dist .
+      - name: Deploy to Appwrite Sites
+        env:
+          APPWRITE_API_KEY: "${{ secrets.APPWRITE_API_KEY }}"
+        run: |
+          npm i -g --silent appwrite-cli
+          appwrite client \
+            --endpoint "${{ vars.APPWRITE_ENDPOINT }}" \
+            --project-id "${{ vars.APPWRITE_PROJECT }}" \
+            --key "$APPWRITE_API_KEY"
+          appwrite sites create-deployment \
+            --site-id "${{ vars.APPWRITE_SITE_ID }}" \
+            --code ./site.tar.gz --activate -j

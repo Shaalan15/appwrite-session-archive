@@ -15,7 +15,7 @@ const fmtDate = (iso?: string) => (iso || "").slice(0, 16).replace("T", " ");
 const fmtNum = (n?: number) => (n == null ? "–" : n >= 1e6 ? (n / 1e6).toFixed(1) + "M" : n >= 1e3 ? (n / 1e3).toFixed(1) + "k" : String(n));
 
 function Login() {
-  const [email, setEmail] = useState("history@dashboard.local");
+  const [email, setEmail] = useState("");
   const [pw, setPw] = useState("");
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);

@@ -5,7 +5,7 @@ Cross-agent chat archive: [Pi](https://github.com/badlogic/pi-mono) and [Hermes]
 ```
 pi-extension/     Pi coding-agent extension (TypeScript + node-appwrite)  → DB `pi`
 hermes-plugin/    Hermes Agent plugin (stdlib Python, zero deps)         → DB `hermes`
-dashboard/        history.nokrit.com SPA (Vite + Preact, ~15 KB gz)
+dashboard/        your-domain (see setup below) SPA (Vite + Preact, ~15 KB gz)
 ```
 
 Both agents write the **same table/bucket schema** (sessions / messages / artifacts + gzipped transcripts + content-addressed artifact files), so the dashboard UNIONs them into one archive. Sync is strictly session-end + manual commands; cross-device is browse/search only.
