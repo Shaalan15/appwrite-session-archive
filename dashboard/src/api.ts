@@ -1,0 +1,108 @@
+import { EP, PROJ, AGENTS, type Agent } from "./config";
+
+const SS_KEY = "hist.sess";
+export class AuthError extends Error {}
+
+function sess(): { secret: string } | null {
+  try { return JSON.parse(localStorage.getItem(SS_KEY) || "null"); } catch { return null; }
+}
+export const isAuthed = () => !!sess();
+export function logout() {
+  localStorage.removeItem(SS_KEY);
+  fetch(`${EP}/account/sessions/current`, { method: "DELETE", credentials: "include",
+    headers: { "X-Appwrite-Project": PROJ } }).catch(() => {});
+}
+
+export async function login(email: string, password: string) {
+  const r = await fetch(`${EP}/account/sessions/email`, {
+    method: "POST", credentials: "include",
+    headers: { "Content-Type": "application/json", "X-Appwrite-Project": PROJ },
+    body: JSON.stringify({ email, password }),
+  });
+  if (!r.ok) throw new Error(r.status === 401 ? "Wrong email or password" : `Login failed (${r.status})`);
+  const d = await r.json();
+  localStorage.setItem(SS_KEY, JSON.stringify({ id: d.$id, secret: d.secret }));
+}
+
+async function req<T = any>(path: string, params?: Record<string, string[]>): Promise<T> {
+  const s = sess();
+  const url = new URL(EP + path);
+  for (const [k, vs] of Object.entries(params || {})) for (const v of vs) url.searchParams.append(k, v);
+  const r = await fetch(url, {
+    credentials: "include",
+    headers: { "X-Appwrite-Project": PROJ, ...(s ? { "X-Appwrite-Session": s.secret } : {}) },
+  });
+  if (r.status === 401) { logout(); throw new AuthError("session expired"); }
+  if (!r.ok) throw new Error(`${path} -> ${r.status}`);
+  return r.json();
+}
+
+const q = (method: string, values?: (string | number)[], attribute?: string) =>
+  JSON.stringify(attribute ? { method, attribute, values } : { method, values });
+
+/** Paginated full-table fetch (Appwrite pages cap at 100). */
+export async function listRows(db: string, table: string, extra: string[] = []): Promise<any[]> {
+  const out: any[] = [];
+  for (let offset = 0; ; offset += 100) {
+    const page = await req(`/tablesdb/${db}/tables/${table}/rows`, {
+      "queries[]": [...extra, q("limit", [100]), q("offset", [offset])],
+    });
+    out.push(...(page.rows || []));
+    if ((page.rows || []).length < 100) break;
+  }
+  return out;
+}
+
+export async function fetchAllSessions() {
+  const [pi, hm] = await Promise.all([
+    listRows(AGENTS.pi.db, "sessions", [q("orderDesc", ["startedAt"], "startedAt")]),
+    listRows(AGENTS.hermes.db, "sessions", [q("orderDesc", ["startedAt"], "startedAt")]),
+  ]);
+  return { pi, hermes: hm };
+}
+
+export async function searchMessages(term: string) {
+  const mk = (db: string) => listRows(db, "messages", [
+    q("search", [term], "text"), q("orderDesc", ["timestamp"], "timestamp"),
+  ]).then((rows) => rows.slice(0, 25));
+  const [pi, hm] = await Promise.all([mk(AGENTS.pi.db), mk(AGENTS.hermes.db)]);
+  return [...pi, ...hm].sort((a, b) => (b.timestamp || "").localeCompare(a.timestamp || ""));
+}
+
+export async function artifactsFor(agent: Agent, sessionId: string) {
+  const a = AGENTS[agent];
+  return listRows(a.db, "artifacts", [q("equal", [sessionId], "sessionId")]);
+}
+
+/** Download + gunzip a transcript file (native DecompressionStream). */
+export async function fetchTranscript(agent: Agent, fileId: string): Promise<any[]> {
+  const s = sess();
+  const r = await fetch(`${EP}/storage/buckets/${AGENTS[agent].bucket}/files/${fileId}/download`, {
+    credentials: "include",
+    headers: { "X-Appwrite-Project": PROJ, ...(s ? { "X-Appwrite-Session": s.secret } : {}) },
+  });
+  if (!r.ok) throw new Error(`transcript ${fileId} -> ${r.status}`);
+  const ds = new DecompressionStream("gzip");
+  const text = await new Response(r.body!.pipeThrough(ds)).text();
+  return text.split("\n").filter(Boolean).map((l) => JSON.parse(l));
+}
+
+export async function fetchArtifactText(agent: Agent, fileId: string): Promise<string> {
+  const s = sess();
+  const r = await fetch(`${EP}/storage/buckets/${AGENTS[agent].artBucket}/files/${fileId}/download`, {
+    credentials: "include",
+    headers: { "X-Appwrite-Project": PROJ, ...(s ? { "X-Appwrite-Session": s.secret } : {}) },
+  });
+  if (!r.ok) throw new Error(`artifact ${fileId} -> ${r.status}`);
+  return r.text();
+}
+
+export async function fetchBlob(agent: Agent, kind: "bucket" | "artBucket", fileId: string): Promise<Blob> {
+  const s = sess();
+  const r = await fetch(`${EP}/storage/buckets/${AGENTS[agent][kind]}/files/${fileId}/download`, {
+    credentials: "include",
+    headers: { "X-Appwrite-Project": PROJ, ...(s ? { "X-Appwrite-Session": s.secret } : {}) },
+  });
+  if (!r.ok) throw new Error(`download ${fileId} -> ${r.status}`);
+  return r.blob();
+}

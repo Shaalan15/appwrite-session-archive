@@ -1,0 +1,13 @@
+{
+  "name": "pi-appwrite-backup",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Back up Pi sessions, messages and artifacts to a self-hosted Appwrite instance",
+  "pi": {
+    "extensions": ["./index.ts"]
+  },
+  "dependencies": {
+    "node-appwrite": "^33.1.0"
+  }
+}

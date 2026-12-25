@@ -1,0 +1,27 @@
+name: hermes-appwrite-backup
+version: 1.0.0
+description: "Back up every Hermes session — full transcript, per-message rows, and file artifacts — to a self-hosted Appwrite instance. Searchable, reconstructable archive; companion to pi-appwrite-backup."
+author: Shaalan
+kind: standalone
+manifest_version: 2
+api_version: 1
+tags:
+  - backup
+  - archive
+  - appwrite
+  - observability
+config_schema:
+  endpoint:
+    type: str
+    default: ""
+    label: Appwrite endpoint
+    description: "e.g. https://appwrite.example.com/v1"
+  projectId:
+    type: str
+    default: ""
+    label: Appwrite project id
+  apiKey:
+    type: secret
+    env: APPWRITE_API_KEY
+    label: Appwrite API key
+    description: "Secret server key with database+files scopes. Stored in the profile .env, read from APPWRITE_API_KEY."

@@ -1,0 +1,12 @@
+{
+  "endpoint": "https://appwrite.example.com/v1",
+  "projectId": "your-project-id",
+  "enabled": true,
+  "dbId": "hermes",
+  "bSessions": "hermes-sessions",
+  "bArtifacts": "hermes-artifacts",
+  "keepRevisions": 3,
+  "maxTextChars": 16000,
+  "maxArtifactBytes": 2097152,
+  "ignoreDirs": ["node_modules", ".git", "dist", "build", ".next", ".venv", "__pycache__", ".cache", ".turbo", "coverage"]
+}

@@ -1,0 +1,13 @@
+@import "tailwindcss";
+
+:root { color-scheme: dark; }
+body { font: 14px/1.5 system-ui, sans-serif; background: #0b0e14; color: #dbe1ea; }
+
+.cv { content-visibility: auto; contain-intrinsic-size: auto 120px; }
+
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-thumb { background: #2a3140; border-radius: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+
+.mono { font-family: ui-monospace, "JetBrains Mono", Menlo, monospace; }
+.pre-wrap { white-space: pre-wrap; word-break: break-word; }
