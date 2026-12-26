@@ -272,7 +272,7 @@ function PreviewCard({ path, agent }: { path: string; agent: Agent }) {
   useEffect(() => {
     const onMsg = (e: MessageEvent) => {
       if (frame.current && e.source === frame.current.contentWindow && e.data && typeof e.data.__histH === "number")
-        setH(Math.max(120, Math.min(2400, e.data.__histH + 10)));
+        setH(Math.max(240, Math.min(2400, e.data.__histH + 10)));
     };
     window.addEventListener("message", onMsg);
     return () => window.removeEventListener("message", onMsg);
@@ -286,8 +286,11 @@ function PreviewCard({ path, agent }: { path: string; agent: Agent }) {
       + `--card:${g("--color-ink-800", "#221e19")};--border:${g("--color-line", "#3a342b")};--accent:${g("--color-brass", "#c8a24a")};`
       + `color-scheme:dark}body{background:${g("--color-ink-800", "#221e19")};color:${g("--color-parch-100", "#e8e0d0")};`
       + `font-family:ui-sans-serif,system-ui,sans-serif}</style>`
-      + `<script>(function(){var p=function(){try{parent.postMessage({__histH:document.documentElement.scrollHeight},"*")}catch(e){}};`
-      + `addEventListener("load",p);new ResizeObserver(p).observe(document.documentElement);setTimeout(p,300)})();</script>`;
+      + `<script>(function(){`
+      + `function fix(){document.querySelectorAll("svg[viewBox]").forEach(function(s){var v=(s.getAttribute("viewBox")||"").split(/[\\s,]+/);`
+      + `if(v.length===4&&v[2]>0&&v[3]>0){s.style.width="100%";s.style.height="auto";s.style.aspectRatio=v[2]+" / "+v[3];}});}`
+      + `function p(){fix();try{var h=document.documentElement.scrollHeight;if(h>60)parent.postMessage({__histH:h},"*")}catch(e){}}`
+      + `addEventListener("load",p);new ResizeObserver(p).observe(document.documentElement);setTimeout(p,300);setTimeout(p,1200)})();</script>`;
     if (/<head>/i.test(src)) return src.replace(/<head>/i, "<head>" + inject);
     if (/<html[^>]*>/i.test(src)) return src.replace(/<html[^>]*>/i, (m) => m + "<head>" + inject + "</head>");
     return inject + src;
