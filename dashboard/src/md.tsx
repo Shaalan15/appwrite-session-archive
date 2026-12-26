@@ -12,7 +12,7 @@ const CODE_CLS = "px-1 py-px rounded bg-ink-800 border border-line-soft text-[12
 
 function inline(text: string): (string | VNode)[] {
   const parts: (string | VNode)[] = [];
-  const re = /(`[^`\n]+`)|(\*\*[^*\n]+\*\*)|(__[^_\n]+__)|(\*[^*\n]+\*)|(\[[^\]\n]+\]\([^)\n]+\))/g;
+  const re = /(`[^`]+`)|(\*\*[^*\n]+\*\*)|(__[^_\n]+__)|(\*[^*\n]+\*)|(\[[^\]\n]+\]\([^)\n]+\))/g;
   let last = 0, m: RegExpExecArray | null, k = 0;
   while ((m = re.exec(text))) {
     if (m.index > last) parts.push(text.slice(last, m.index));
