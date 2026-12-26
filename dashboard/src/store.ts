@@ -3,6 +3,7 @@ import * as api from "./api";
 import type { Agent } from "./config";
 import { normalizeHermes, normalizePi, type TItem } from "./normalize";
 import { collectOps, diffLines, collapse, type DiffLine } from "./diff";
+import { pairTools } from "./toolview";
 
 export type Row = any & { agent: Agent };
 
@@ -31,6 +32,7 @@ export type OpenArt = {
   mode: "diff" | "hunks" | "file";
 };
 export const loadingDetail = signal(false);
+export const railOpen = signal(true);
 
 // ── View Transitions (Chromium / Safari 18.2+ / Firefox 144+; fade fallback otherwise)
 let vtDir: "fade" | "down" | "up" = "fade";
@@ -101,6 +103,7 @@ export async function openSession(row: Row, jumpEntry?: string) {
   try {
     const entries = await api.fetchTranscript(row.agent, row.fileId);
     transcript.value = row.agent === "pi" ? normalizePi(entries) : normalizeHermes(entries);
+    pairTools(transcript.value as any);
     transcriptMeta.value = {
       title: sessionTitle(row), startedAt: row.startedAt || "", models: row.models || "",
     };

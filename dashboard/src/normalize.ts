@@ -1,8 +1,9 @@
 export type TItem = {
   kind: "user" | "assistant" | "tool" | "system";
   text: string;
-  tools: { name: string; args: string }[];
+  tools: { name: string; args: string; color?: number }[];
   images?: { data: string; mime: string }[];
+  color?: number;
   ts?: string;
   entryId?: string;
   model?: string;

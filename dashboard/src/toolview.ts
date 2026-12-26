@@ -61,3 +61,29 @@ export function prettyArgs(name: string, argsRaw: string): string {
   }
   return argsRaw;
 }
+
+/** Hues used to color-link a tool call to its output. */
+export const PALETTE = [210, 28, 268, 152, 338, 48, 186, 4];
+export const hue = (i?: number) => `hsl(${PALETTE[(i ?? 0) % PALETTE.length]} 60% 58%)`;
+export const hueSoft = (i?: number) => `hsl(${PALETTE[(i ?? 0) % PALETTE.length]} 45% 16%)`;
+
+/**
+ * Pair each tool call with its result: calls get sequential color ids; a result
+ * takes the color of the oldest unmatched call with the same tool name.
+ */
+export function pairTools(items: { kind: string; text: string; tools: { name: string; color?: number }[]; color?: number }[]) {
+  const pending: Record<string, number[]> = {};
+  let n = 0;
+  for (const it of items) {
+    for (const t of it.tools) {
+      t.color = n;
+      (pending[t.name] ||= []).push(n);
+      n++;
+    }
+    if (it.kind === "tool") {
+      const m = it.text.match(/^\[([^\]]+)\]/);
+      const q = m ? pending[m[1]] : undefined;
+      it.color = q && q.length ? q.shift()! : n % PALETTE.length;
+    }
+  }
+}

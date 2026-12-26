@@ -5,7 +5,34 @@ import { sessionTitle } from "./store";
 import type { TItem } from "./normalize";
 import type { Agent } from "./config";
 import { Skeleton } from "./Skeleton";
-import { toolLabel, humanizeResult, prettyArgs } from "./toolview";
+import { toolLabel, humanizeResult, hue, hueSoft } from "./toolview";
+
+/** Structured, labeled rendering of a tool call's arguments. */
+function ArgsBlock({ argsRaw }: { argsRaw: string }) {
+  let a: any = null;
+  try { a = JSON.parse(argsRaw); } catch {}
+  if (!a || typeof a !== "object" || Array.isArray(a))
+    return <pre class="mt-1 p-2 bg-ink-800 border border-line-soft rounded text-[11.5px] mono overflow-auto max-h-96 whitespace-pre-wrap break-all text-parch-300">{argsRaw}</pre>;
+  return (
+    <div class="mt-1 space-y-1.5">
+      {Object.entries(a).map(([k, v]) => {
+        const s = typeof v === "string" ? v : JSON.stringify(v);
+        const isCode = typeof v === "string" && (v.length > 100 || k === "code" || k === "command" || k === "cmd" || k === "content");
+        return isCode ? (
+          <div key={k}>
+            <div class="text-[10.5px] uppercase tracking-wide text-parch-500">{k}</div>
+            <pre class="mt-0.5 p-2 bg-ink-800 border border-line-soft rounded text-[11.5px] mono overflow-auto max-h-96 whitespace-pre-wrap break-all text-parch-100">{v}</pre>
+          </div>
+        ) : (
+          <div key={k} class="text-[12px]">
+            <span class="text-parch-500">{k}: </span>
+            <span class="mono text-parch-100 break-all">{short(s, 200)}</span>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
 
 // ── themes ──────────────────────────────────────────────────────────────
 const THEMES = [
@@ -163,9 +190,10 @@ function Item({ it, mediaList }: { it: TItem; mediaList: any[] }) {
         {it.model && <span class="mono truncate opacity-70">{it.model}</span>}
       </div>
       {it.kind === "tool" && res ? (
-        <details class="group">
-          <summary class="cursor-pointer text-[12px] text-parch-300 hover:text-brass select-none transition-colors">
-            <span class="opacity-70">↳</span> {res.label} <span class="text-parch-500">{short(res.body, 64)}</span>
+        <details class="group rounded-r border-l-2 pl-2" style={{ borderColor: hue(it.color) }}>
+          <summary class="cursor-pointer text-[12px] text-parch-300 hover:text-parch-100 select-none transition-colors">
+            <span class="inline-block px-1.5 py-px rounded text-[10.5px] font-semibold mr-1.5" style={{ background: hueSoft(it.color), color: hue(it.color) }}>output</span>
+            {short(res.body, 72)}
           </summary>
           <pre class="mt-1 p-2 bg-ink-800 border border-line-soft rounded text-[11.5px] mono overflow-auto max-h-96 whitespace-pre-wrap break-all text-parch-300">{res.body}</pre>
         </details>
@@ -182,11 +210,12 @@ function Item({ it, mediaList }: { it: TItem; mediaList: any[] }) {
       ))}
       {mediaList.map((mm) => <MediaView key={mm.$id} mm={mm} />)}
       {it.tools.map((t, i) => (
-        <details key={i} class="mt-1">
-          <summary class="cursor-pointer text-[12px] text-parch-300 hover:text-brass select-none transition-colors">
-            <span class="opacity-70">⚙</span> {toolLabel(t.name, t.args)}
+        <details key={i} class="mt-1 rounded-r border-l-2 pl-2" style={{ borderColor: hue(t.color) }}>
+          <summary class="cursor-pointer text-[12px] text-parch-300 hover:text-parch-100 select-none transition-colors">
+            <span class="inline-block px-1.5 py-px rounded text-[10.5px] font-semibold mr-1.5 mono" style={{ background: hueSoft(t.color), color: hue(t.color) }}>{t.name}</span>
+            {short(toolLabel(t.name, t.args), 80)}
           </summary>
-          <pre class="mt-1 p-2 bg-ink-800 border border-line-soft rounded text-[11.5px] mono overflow-x-auto max-h-96 whitespace-pre-wrap break-all text-parch-300">{prettyArgs(t.name, t.args)}</pre>
+          <div class="mb-1"><ArgsBlock argsRaw={t.args} /></div>
         </details>
       ))}
     </div>
@@ -364,6 +393,7 @@ export function App() {
       if (e.key === "/" && !typing) { e.preventDefault(); document.getElementById("search-input")?.focus(); return; }
       if (e.key === "Escape") { (document.activeElement as HTMLElement)?.blur?.(); return; }
       if (typing || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.key === "b" || e.key === "B") { S.railOpen.value = !S.railOpen.value; return; }
       const list = S.visible.value as any[];
       if (!list.length) return;
       const i = list.findIndex((r) => r === S.selected.value);
@@ -378,9 +408,12 @@ export function App() {
   if (!S.authed.value) return <Login />;
   return (
     <div class="h-screen flex overflow-hidden">
+      {S.railOpen.value ? (
       <div class="w-[340px] shrink-0 border-r border-line flex flex-col bg-ink-800">
         <div class="p-3 pb-2 flex items-center gap-2">
           <span class="font-display text-lg font-semibold tracking-tight">History</span>
+          <button onClick={() => (S.railOpen.value = false)} title="Collapse list (b)"
+            class="text-parch-500 hover:text-parch-100 transition-colors text-sm">«</button>
           <ThemePicker />
           <button onClick={S.doLogout} class="text-[11px] text-parch-500 hover:text-parch-100 transition-colors">sign out</button>
         </div>
@@ -405,6 +438,10 @@ export function App() {
         <Stats />
         <SessionList />
       </div>
+      ) : (
+        <button onClick={() => (S.railOpen.value = true)} title="Expand list (b)"
+          class="fixed top-2 left-2 z-10 px-2 py-1 rounded bg-ink-700 border border-line text-parch-300 hover:text-parch-100 text-sm transition-colors">»</button>
+      )}
       <Detail />
       {S.error.value && (
         <div class="fixed bottom-4 right-4 bg-del-bg border border-del-fg/40 text-del-fg text-sm rounded px-4 py-2 cursor-pointer"
