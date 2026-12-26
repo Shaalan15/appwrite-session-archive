@@ -436,8 +436,8 @@ def plan_media(msgs, cfg: dict):
     """Occurrences of pasted media in messages: [{entryId, name, kind, mime, bytes_fn|bytes, key}]"""
     out = []
     for m in msgs:
-        if m["role"] != "user":
-            continue  # pasted media only ever arrives in user messages
+        if m["role"] not in ("user", "assistant"):
+            continue  # user pastes + assistant MEDIA:/@file: attachments (screenshots, shots)
         entry_id = m["message_uid"] or str(m["id"])
         text = " ".join(filter(None, [m["content"], m["display_metadata"]]))
         for path in MEDIA_RE.findall(text):
@@ -456,7 +456,7 @@ def plan_media(msgs, cfg: dict):
                     return f.read()
             out.append({"entryId": entry_id, "name": os.path.basename(path), "kind": media_kind(ext),
                         "mime": _MIME.get(ext, "application/octet-stream"), "bytes_fn": reader,
-                        "key": "file:" + path})
+                        "key": "file:" + path + "#" + str(entry_id)})
         for mime, b64 in DATA_URI_RE.findall(text):
             import base64
             try:
@@ -580,8 +580,8 @@ def sync_session(ap: Appwrite, cfg: dict, state: dict, conn: sqlite3.Connection,
         if "journalRev" not in prev:
             prev["journalRev"] = journal_rev(conn, sid)
             save_state(state)
-        if prev.get("media") is None:
-            pass  # transcript unchanged but media never processed — fall through to media pass
+        if prev.get("media") is None or prev.get("mediaV") != 3:
+            pass  # transcript unchanged but media never (re)processed — fall through to media pass
         elif prev.get("metrics") is None:
             # one-time session-row refresh so pre-metrics rows gain apiCallCount/durationMin
             sess_row["lastSyncAt"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
@@ -596,6 +596,7 @@ def sync_session(ap: Appwrite, cfg: dict, state: dict, conn: sqlite3.Connection,
             "SELECT * FROM messages WHERE session_id = ? ORDER BY id", (sid,)).fetchall(), cfg)
         known, added = sync_media(ap, cfg, state, conn, sid, media_plan, prev)
         prev["media"] = known
+        prev["mediaV"] = 3
         save_state(state)
         return {"status": "media-synced", "sessionId": sid, "artifacts": added}
 
@@ -655,7 +656,7 @@ def sync_session(ap: Appwrite, cfg: dict, state: dict, conn: sqlite3.Connection,
     ap.upsert_row(db_id, cfg["tSessions"], "hs-" + sha_hex(sid.encode())[:24], sess_row)
 
     state["sessions"][sid] = {"sha256": digest, "syncedAt": now, "files": files,
-                              "artifacts": known, "media": media_known, "metrics": True,
+                              "artifacts": known, "media": media_known, "mediaV": 3, "metrics": True,
                               "journalRev": journal_rev(conn, sid)}
     save_state(state)
     return {"status": "synced", "sessionId": sid, "entries": sess_row["entryCount"],
