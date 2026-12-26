@@ -44,6 +44,7 @@ const THEMES = [
 
 function applyTheme(id: string) {
   document.documentElement.dataset.theme = id;
+  S.theme.value = id;
   try { localStorage.setItem("hist.theme", id); } catch {}
 }
 
@@ -134,7 +135,7 @@ function SessionList() {
             if (row) { S.setVtDir("fade"); S.openSession(row, r.entryId); S.drawerOpen.value = false; }
           }}
             class="cv block w-full text-left px-3 py-2.5 md:py-2 border-b border-line-soft hover:bg-ink-700 transition-colors duration-120">
-            <div class="text-[12px] text-parch-100 mono truncate">{(r.text || "").replace(/^::[\w-]+\{[^}\n]*\}[ \t]*$/gm, "").trim().slice(0, 90)}</div>
+            <div class="text-[12px] text-parch-100 mono truncate">{(r.text || "").replace(/^::[\w-]+\{[^}\n]*\}[ \t]*$/gm, "").replace(/\*\*|__|`/g, "").trim().slice(0, 90)}</div>
             <Meta><span>{fmtDate(r.timestamp)}</span><span>{r.role || r.type}</span></Meta>
           </button>
         ) : (
@@ -149,9 +150,9 @@ function SessionList() {
               <span>{fmtDate(r.startedAt)}</span>
               {r.durationMin != null && <span>{fmtDur(r.durationMin)}</span>}
               <span>{r.messageCount ?? "–"} msgs</span>
-              <span>{r.toolCallCount ?? "–"} tools</span>
-              {proj(r.cwd) && <span class="truncate">{proj(r.cwd)}</span>}
-              {(r.endReason && r.endReason !== "null") ? <span>{r.endReason}</span> : null}
+              <span class="hidden md:inline">{r.toolCallCount ?? "–"} tools</span>
+              {proj(r.cwd) && <span class="truncate hidden md:inline">{proj(r.cwd)}</span>}
+              {(r.endReason && r.endReason !== "null") ? <span class="hidden md:inline">{r.endReason}</span> : null}
             </Meta>
           </button>
         ))}
@@ -229,7 +230,7 @@ function Minimap({ items }: { items: TItem[] }) {
   };
   return (
     <div aria-label="Your messages outline"
-      class={`absolute top-2 bottom-2 right-0 z-10 cursor-pointer transition-[width] duration-150 ${active ? "w-12" : "w-5"}`}
+      class={`absolute top-2 bottom-2 right-0 z-10 cursor-pointer transition-[width] duration-150 ${active ? "w-12" : "w-7 md:w-5"}`}
       style={{ touchAction: "none" }}
       onPointerEnter={() => setActive(true)}
       onPointerLeave={() => { if (scrub.current < 0) setActive(false); }}
@@ -257,26 +258,40 @@ function Minimap({ items }: { items: TItem[] }) {
  *  rendered inline where the directive appeared, themed with the dashboard's palette. */
 function PreviewCard({ path, agent }: { path: string; agent: Agent }) {
   const [open, setOpen] = useState(false);
-  const [html, setHtml] = useState<string | null | undefined>(undefined);
+  const [raw, setRaw] = useState<string | null | undefined>(undefined);
+  const [h, setH] = useState(480);
+  const frame = useRef<HTMLIFrameElement | null>(null);
   const art = (S.artifacts.value || []).find((a: any) => a.path === path || String(a.path).endsWith(path) || path.endsWith(a.path));
   const name = path.split("/").pop();
   const toggle = () => {
     const next = !open;
     setOpen(next);
-    if (next && html === undefined && art)
-      api.fetchArtifactText(agent, art.fileId).then((t) => setHtml(t)).catch(() => setHtml(null));
+    if (next && raw === undefined && art)
+      api.fetchArtifactText(agent, art.fileId).then((t) => setRaw(t)).catch(() => setRaw(null));
   };
+  useEffect(() => {
+    if (!open) return;
+    const onMsg = (e: MessageEvent) => {
+      if (frame.current && e.source === frame.current.contentWindow && e.data && typeof e.data.__histH === "number")
+        setH(Math.max(120, Math.min(2400, e.data.__histH + 10)));
+    };
+    window.addEventListener("message", onMsg);
+    return () => window.removeEventListener("message", onMsg);
+  }, [open]);
   if (!art) return <div class="my-1 text-[12px] text-parch-500">▦ widget <span class="mono">{name}</span> — file not in archive</div>;
-  const themed = (raw: string) => {
+  const themed = (src: string) => {
+    S.theme.value; // recompute when the dashboard theme changes
     const cs = getComputedStyle(document.documentElement);
     const g = (n: string, fb: string) => cs.getPropertyValue(n).trim() || fb;
     const inject = `<style>:root{--foreground:${g("--color-parch-100", "#e8e0d0")};--muted-foreground:${g("--color-parch-500", "#9a8f7d")};`
       + `--card:${g("--color-ink-800", "#221e19")};--border:${g("--color-line", "#3a342b")};--accent:${g("--color-brass", "#c8a24a")};`
       + `color-scheme:dark}body{background:${g("--color-ink-800", "#221e19")};color:${g("--color-parch-100", "#e8e0d0")};`
-      + `font-family:ui-sans-serif,system-ui,sans-serif}</style>`;
-    if (/<head>/i.test(raw)) return raw.replace(/<head>/i, "<head>" + inject);
-    if (/<html[^>]*>/i.test(raw)) return raw.replace(/<html[^>]*>/i, (m) => m + "<head>" + inject + "</head>");
-    return inject + raw;
+      + `font-family:ui-sans-serif,system-ui,sans-serif}</style>`
+      + `<script>(function(){var p=function(){try{parent.postMessage({__histH:document.documentElement.scrollHeight},"*")}catch(e){}};`
+      + `addEventListener("load",p);new ResizeObserver(p).observe(document.documentElement);setTimeout(p,300)})();</script>`;
+    if (/<head>/i.test(src)) return src.replace(/<head>/i, "<head>" + inject);
+    if (/<html[^>]*>/i.test(src)) return src.replace(/<html[^>]*>/i, (m) => m + "<head>" + inject + "</head>");
+    return inject + src;
   };
   return (
     <div class="my-2 rounded border border-line-soft overflow-hidden">
@@ -285,9 +300,10 @@ function PreviewCard({ path, agent }: { path: string; agent: Agent }) {
         <span>▦ interactive widget: <span class="mono">{name}</span></span>
         <span class="ml-auto text-parch-500">{open ? "hide" : "show"}</span>
       </button>
-      {open && html === undefined && <div class="p-3 text-[12px] text-parch-500">loading…</div>}
-      {open && html === null && <div class="p-3 text-[12px] text-parch-500">could not load the file</div>}
-      {open && html && <iframe sandbox="allow-scripts" srcdoc={themed(html)} class="w-full border-0" style={{ height: "480px", background: "var(--color-ink-800)" }} title={name} />}
+      {open && raw === undefined && <div class="p-3 text-[12px] text-parch-500">loading…</div>}
+      {open && raw === null && <div class="p-3 text-[12px] text-parch-500">could not load the file</div>}
+      {open && raw && <iframe ref={frame} sandbox="allow-scripts" srcdoc={themed(raw)} class="w-full border-0"
+        style={{ height: `${h}px`, background: "var(--color-ink-800)" }} title={name} />}
     </div>
   );
 }
@@ -426,7 +442,7 @@ function Detail() {
         </div>
       </div>
       <div class="flex-1 relative min-w-0 min-h-0">
-        <div id="tscroller" key={row.sessionId} class="h-full overflow-y-auto p-4 pr-6 min-w-0 fadein">
+        <div id="tscroller" key={row.sessionId} class="h-full overflow-y-auto p-4 pr-8 md:pr-6 min-w-0 fadein">
           {S.loadingDetail.value && <Skeleton lines={8} />}
           {!S.loadingDetail.value && S.tab.value === "transcript" && (S.transcript.value || []).map((it, i) => (
             <Item key={i} it={it} idx={i} agent={row.agent} mediaList={it.entryId ? (mediaBy.get(it.entryId) || []) : []} />

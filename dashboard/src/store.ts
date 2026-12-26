@@ -34,6 +34,7 @@ export type OpenArt = {
 export const loadingDetail = signal(false);
 export const railOpen = signal(true);
 export const drawerOpen = signal(false);
+export const theme = signal(document.documentElement.dataset.theme || "archive");
 
 // ── View Transitions (Chromium / Safari 18.2+ / Firefox 144+; fade fallback otherwise)
 let vtDir: "fade" | "down" | "up" = "fade";

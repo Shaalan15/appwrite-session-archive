@@ -9,8 +9,8 @@
   --color-line: #352E24;      /* borders */
   --color-line-soft: #262019; /* hairlines */
   --color-parch-100: #ECE6DA; /* primary text */
-  --color-parch-300: #B5AA96; /* secondary */
-  --color-parch-500: #7D7360; /* muted */
+  --color-parch-300: #C6BCA9; /* secondary */
+  --color-parch-500: #9A8F79; /* muted */
   --color-brass: #C9A227;     /* focus / active / primary */
   --color-pi: #E07B39;
   --color-hermes: #A78BCF;
@@ -29,7 +29,7 @@ html[data-theme="paper"] {
   color-scheme: light;
   --color-ink-900: #F5F3EE; --color-ink-800: #EDEAE2; --color-ink-700: #FFFFFF;
   --color-ink-600: #E4E0D4; --color-line: #D5D0C2; --color-line-soft: #E6E2D6;
-  --color-parch-100: #23211C; --color-parch-300: #57534A; --color-parch-500: #8A857A;
+  --color-parch-100: #23211C; --color-parch-300: #57534A; --color-parch-500: #6F6A5F;
   --color-brass: #8F6318;
   --color-pi: #C05F1F; --color-hermes: #7C5BB8;
   --color-add-bg: #E4EFE0; --color-add-fg: #2F5E2A;
