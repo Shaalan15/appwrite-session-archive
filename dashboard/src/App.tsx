@@ -253,7 +253,8 @@ function Minimap({ items }: { items: TItem[] }) {
     </div>
   );
 }
-/** Interactive widget previews: ::preview{file=...} resolved against archived artifacts. */
+/** Interactive widget previews: ::preview{file=...} resolved against archived artifacts,
+ *  rendered inline where the directive appeared, themed with the dashboard's palette. */
 function PreviewCard({ path, agent }: { path: string; agent: Agent }) {
   const [open, setOpen] = useState(false);
   const [html, setHtml] = useState<string | null | undefined>(undefined);
@@ -266,6 +267,17 @@ function PreviewCard({ path, agent }: { path: string; agent: Agent }) {
       api.fetchArtifactText(agent, art.fileId).then((t) => setHtml(t)).catch(() => setHtml(null));
   };
   if (!art) return <div class="my-1 text-[12px] text-parch-500">▦ widget <span class="mono">{name}</span> — file not in archive</div>;
+  const themed = (raw: string) => {
+    const cs = getComputedStyle(document.documentElement);
+    const g = (n: string, fb: string) => cs.getPropertyValue(n).trim() || fb;
+    const inject = `<style>:root{--foreground:${g("--color-parch-100", "#e8e0d0")};--muted-foreground:${g("--color-parch-500", "#9a8f7d")};`
+      + `--card:${g("--color-ink-800", "#221e19")};--border:${g("--color-line", "#3a342b")};--accent:${g("--color-brass", "#c8a24a")};`
+      + `color-scheme:dark}body{background:${g("--color-ink-800", "#221e19")};color:${g("--color-parch-100", "#e8e0d0")};`
+      + `font-family:ui-sans-serif,system-ui,sans-serif}</style>`;
+    if (/<head>/i.test(raw)) return raw.replace(/<head>/i, "<head>" + inject);
+    if (/<html[^>]*>/i.test(raw)) return raw.replace(/<html[^>]*>/i, (m) => m + "<head>" + inject + "</head>");
+    return inject + raw;
+  };
   return (
     <div class="my-2 rounded border border-line-soft overflow-hidden">
       <button onClick={toggle} class="w-full flex items-center gap-2 px-2.5 py-1.5 bg-ink-700/60 text-[12px] text-parch-300 hover:text-parch-100 transition-colors">
@@ -275,12 +287,9 @@ function PreviewCard({ path, agent }: { path: string; agent: Agent }) {
       </button>
       {open && html === undefined && <div class="p-3 text-[12px] text-parch-500">loading…</div>}
       {open && html === null && <div class="p-3 text-[12px] text-parch-500">could not load the file</div>}
-      {open && html && <iframe sandbox="allow-scripts" srcdoc={html} class="w-full border-0 bg-white" style={{ height: "480px" }} title={name} />}
+      {open && html && <iframe sandbox="allow-scripts" srcdoc={themed(html)} class="w-full border-0" style={{ height: "480px", background: "var(--color-ink-800)" }} title={name} />}
     </div>
   );
-}
-function Previews({ paths, agent }: { paths: string[]; agent: Agent }) {
-  return <>{paths.map((p) => <PreviewCard key={p} path={p} agent={agent} />)}</>;
 }
 
 function MediaView({ mm }: { mm: any }) {
@@ -308,7 +317,7 @@ function Item({ it, mediaList, idx, agent }: { it: TItem; mediaList: any[]; idx:
   const label: Record<string, string> = { user: "You", assistant: "Assistant", tool: "Tool result", system: "Note" };
   const res = it.kind === "tool" && it.text ? humanizeResult(it.text) : null;
   // skip turns with nothing to show (e.g. Pi tool-call-less assistant stubs)
-  if (!it.text && !it.tools.length && !(it.images || []).length && !mediaList.length) return null;
+  if (!it.text && !it.parts && !it.tools.length && !(it.images || []).length && !mediaList.length) return null;
   return (
     <div id={jumpId(it, idx)} class="cv mb-4">
       <div class="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-[11px] text-parch-500 mb-1">
@@ -324,6 +333,10 @@ function Item({ it, mediaList, idx, agent }: { it: TItem; mediaList: any[]; idx:
           </summary>
           <pre class="mt-1 p-2 bg-ink-800 border border-line-soft rounded text-[11.5px] mono overflow-auto max-h-96 whitespace-pre-wrap break-all text-parch-300">{res.body}</pre>
         </details>
+      ) : it.parts ? (
+        <div class={it.kind === "user" ? "rounded-lg bg-ink-700/50 border border-line-soft px-3.5 py-2 text-parch-100" : ""}>
+          {it.parts.map((p, j) => p.kind === "text" ? <Md key={j} text={p.s} /> : <PreviewCard key={j} path={p.s} agent={agent} />)}
+        </div>
       ) : it.text && (
         it.kind === "user" ? <div class="rounded-lg bg-ink-700/50 border border-line-soft px-3.5 py-2 text-parch-100"><Md text={it.text} /></div>
         : it.kind === "system" ? <div class="italic text-parch-300 text-[13px] pre-wrap">{it.text}</div>
@@ -335,7 +348,6 @@ function Item({ it, mediaList, idx, agent }: { it: TItem; mediaList: any[]; idx:
         </a>
       ))}
       {mediaList.map((mm) => <MediaView key={mm.$id} mm={mm} />)}
-      {(it.previews || []).length ? <Previews paths={it.previews!} agent={agent} /> : null}
       {it.tools.map((t, i) => (
         <details key={i} class="mt-1 rounded-r border-l-2 pl-2" style={{ borderColor: hue(t.color) }}>
           <summary class="cursor-pointer text-[12px] text-parch-300 hover:text-parch-100 select-none transition-colors">
