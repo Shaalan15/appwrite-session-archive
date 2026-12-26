@@ -3,6 +3,7 @@ export type TItem = {
   text: string;
   tools: { name: string; args: string; color?: number }[];
   images?: { data: string; mime: string }[];
+  previews?: string[];
   color?: number;
   ts?: string;
   entryId?: string;
@@ -16,6 +17,8 @@ const STRIP_RE = /(?:MEDIA:|@image:|@file:)([^\n]*?\.(?:png|jpe?g|gif|webp|svg|b
 const stripMediaRefs = (s: string) => s.replace(STRIP_RE, "").replace(/[ \t]{2,}/g, " ").replace(/\n{3,}/g, "\n\n").trim();
 // chat-app widget directives (::preview{...} etc.) — meaningless outside the live chat
 const DIRECTIVE_RE = /^::[\w-]+\{[^}\n]*\}[ \t]*$/gm;
+const PREVIEW_RE = /::[\w-]+\{[^}\n]*?file="([^"]+)"[^}\n]*?\}/g;
+const extractPreviews = (s: string) => [...s.matchAll(PREVIEW_RE)].map((m) => m[1]);
 const stripAll = (s: string) => stripMediaRefs(s.replace(DIRECTIVE_RE, "")).replace(/\n{3,}/g, "\n\n").trim();
 
 /** Hermes export format: {type:'session'} header + {type:'message', role, content, toolCalls:[{function}]} */
@@ -30,8 +33,9 @@ export function normalizeHermes(entries: any[]): TItem[] {
     let text = e.content || "";
     if (e.role === "tool") text = `[${e.toolName || "?"}] ${text}`;
     else text = stripAll(text);
+    const previews = e.role === "tool" ? [] : extractPreviews(e.content || "");
     out.push({ kind: e.role === "tool" ? "tool" : e.role === "user" ? "user" : "assistant",
-               text, tools, ts: e.timestamp, entryId: String(e.id ?? ""), });
+               text, tools, previews: previews.length ? previews : undefined, ts: e.timestamp, entryId: String(e.id ?? ""), });
   }
   return out;
 }
@@ -61,8 +65,9 @@ export function normalizePi(entries: any[]): TItem[] {
     if (typeof m.content === "string") text = m.content;
     const role = m.role === "toolResult" ? "tool" : m.role === "user" ? "user" : "assistant";
     if (role === "tool") text = `[${m.toolName || "?"}] ${text}`;
-    else text = stripAll(text);
-    out.push({ kind: role, text, tools, images: images.length ? images : undefined, ts: e.timestamp, entryId: String(e.id ?? ""), model: m.model });
+    const previews = role === "tool" ? [] : extractPreviews(text);
+    if (role !== "tool") text = stripAll(text);
+    out.push({ kind: role, text, tools, previews: previews.length ? previews : undefined, images: images.length ? images : undefined, ts: e.timestamp, entryId: String(e.id ?? ""), model: m.model });
   }
   return out;
 }

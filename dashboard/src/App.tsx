@@ -1,6 +1,7 @@
 import { h, Fragment } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import * as S from "./store";
+import * as api from "./api";
 import { sessionTitle } from "./store";
 import type { TItem } from "./normalize";
 import type { Agent } from "./config";
@@ -252,6 +253,36 @@ function Minimap({ items }: { items: TItem[] }) {
     </div>
   );
 }
+/** Interactive widget previews: ::preview{file=...} resolved against archived artifacts. */
+function PreviewCard({ path, agent }: { path: string; agent: Agent }) {
+  const [open, setOpen] = useState(false);
+  const [html, setHtml] = useState<string | null | undefined>(undefined);
+  const art = (S.artifacts.value || []).find((a: any) => a.path === path || String(a.path).endsWith(path) || path.endsWith(a.path));
+  const name = path.split("/").pop();
+  const toggle = () => {
+    const next = !open;
+    setOpen(next);
+    if (next && html === undefined && art)
+      api.fetchArtifactText(agent, art.fileId).then((t) => setHtml(t)).catch(() => setHtml(null));
+  };
+  if (!art) return <div class="my-1 text-[12px] text-parch-500">▦ widget <span class="mono">{name}</span> — file not in archive</div>;
+  return (
+    <div class="my-2 rounded border border-line-soft overflow-hidden">
+      <button onClick={toggle} class="w-full flex items-center gap-2 px-2.5 py-1.5 bg-ink-700/60 text-[12px] text-parch-300 hover:text-parch-100 transition-colors">
+        <span class="text-brass">{open ? "▾" : "▸"}</span>
+        <span>▦ interactive widget: <span class="mono">{name}</span></span>
+        <span class="ml-auto text-parch-500">{open ? "hide" : "show"}</span>
+      </button>
+      {open && html === undefined && <div class="p-3 text-[12px] text-parch-500">loading…</div>}
+      {open && html === null && <div class="p-3 text-[12px] text-parch-500">could not load the file</div>}
+      {open && html && <iframe sandbox="allow-scripts" srcdoc={html} class="w-full border-0 bg-white" style={{ height: "480px" }} title={name} />}
+    </div>
+  );
+}
+function Previews({ paths, agent }: { paths: string[]; agent: Agent }) {
+  return <>{paths.map((p) => <PreviewCard key={p} path={p} agent={agent} />)}</>;
+}
+
 function MediaView({ mm }: { mm: any }) {
   const [url, setUrl] = useState("");
   useEffect(() => {
@@ -273,7 +304,7 @@ function MediaView({ mm }: { mm: any }) {
   return <a href={url} download={mm.name} class="inline-flex items-center gap-1.5 my-1 px-2 py-1 rounded bg-ink-800 border border-line-soft text-[12px] mono text-parch-300 hover:text-brass">📎 {mm.name}</a>;
 }
 
-function Item({ it, mediaList, idx }: { it: TItem; mediaList: any[]; idx: number }) {
+function Item({ it, mediaList, idx, agent }: { it: TItem; mediaList: any[]; idx: number; agent: Agent }) {
   const label: Record<string, string> = { user: "You", assistant: "Assistant", tool: "Tool result", system: "Note" };
   const res = it.kind === "tool" && it.text ? humanizeResult(it.text) : null;
   // skip turns with nothing to show (e.g. Pi tool-call-less assistant stubs)
@@ -304,6 +335,7 @@ function Item({ it, mediaList, idx }: { it: TItem; mediaList: any[]; idx: number
         </a>
       ))}
       {mediaList.map((mm) => <MediaView key={mm.$id} mm={mm} />)}
+      {(it.previews || []).length ? <Previews paths={it.previews!} agent={agent} /> : null}
       {it.tools.map((t, i) => (
         <details key={i} class="mt-1 rounded-r border-l-2 pl-2" style={{ borderColor: hue(t.color) }}>
           <summary class="cursor-pointer text-[12px] text-parch-300 hover:text-parch-100 select-none transition-colors">
@@ -378,7 +410,7 @@ function Detail() {
         <div id="tscroller" key={row.sessionId} class="h-full overflow-y-auto p-4 pr-6 min-w-0 fadein">
           {S.loadingDetail.value && <Skeleton lines={8} />}
           {!S.loadingDetail.value && S.tab.value === "transcript" && (S.transcript.value || []).map((it, i) => (
-            <Item key={i} it={it} idx={i} mediaList={it.entryId ? (mediaBy.get(it.entryId) || []) : []} />
+            <Item key={i} it={it} idx={i} agent={row.agent} mediaList={it.entryId ? (mediaBy.get(it.entryId) || []) : []} />
           ))}
           {!S.loadingDetail.value && S.tab.value === "artifacts" && <Artifacts row={row} />}
           {!S.loadingDetail.value && S.tab.value === "info" && <Info row={row} />}
