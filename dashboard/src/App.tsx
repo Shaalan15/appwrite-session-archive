@@ -330,7 +330,7 @@ function Detail() {
           <Tab id="info" label="Info" />
         </div>
       </div>
-      <div class="flex-1 relative min-w-0">
+      <div class="flex-1 relative min-w-0 min-h-0">
         <div id="tscroller" key={row.sessionId} class="h-full overflow-y-auto p-4 pr-6 min-w-0 fadein">
           {S.loadingDetail.value && <Skeleton lines={8} />}
           {!S.loadingDetail.value && S.tab.value === "transcript" && (S.transcript.value || []).map((it, i) => (
