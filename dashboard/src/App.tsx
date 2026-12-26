@@ -270,14 +270,13 @@ function PreviewCard({ path, agent }: { path: string; agent: Agent }) {
       api.fetchArtifactText(agent, art.fileId).then((t) => setRaw(t)).catch(() => setRaw(null));
   };
   useEffect(() => {
-    if (!open) return;
     const onMsg = (e: MessageEvent) => {
       if (frame.current && e.source === frame.current.contentWindow && e.data && typeof e.data.__histH === "number")
         setH(Math.max(120, Math.min(2400, e.data.__histH + 10)));
     };
     window.addEventListener("message", onMsg);
     return () => window.removeEventListener("message", onMsg);
-  }, [open]);
+  }, []);
   if (!art) return <div class="my-1 text-[12px] text-parch-500">▦ widget <span class="mono">{name}</span> — file not in archive</div>;
   const themed = (src: string) => {
     S.theme.value; // recompute when the dashboard theme changes
