@@ -4,16 +4,48 @@ import * as S from "./store";
 import { sessionTitle } from "./store";
 import type { TItem } from "./normalize";
 import type { Agent } from "./config";
+import { Skeleton } from "./Skeleton";
 
+// ── themes ──────────────────────────────────────────────────────────────
+const THEMES = [
+  { id: "archive", label: "Archive reading room", dot: "#C9A227" },
+  { id: "slate", label: "Slate precision", dot: "#6C9EF8" },
+  { id: "paper", label: "Paper light", dot: "#8F6318" },
+  { id: "terminal", label: "Terminal phosphor", dot: "#7DD3A0" },
+] as const;
+
+function applyTheme(id: string) {
+  document.documentElement.dataset.theme = id;
+  try { localStorage.setItem("hist.theme", id); } catch {}
+}
+
+function ThemePicker() {
+  const current = document.documentElement.dataset.theme || "archive";
+  return (
+    <span class="flex items-center gap-1.5 ml-auto" role="radiogroup" aria-label="Theme">
+      {THEMES.map((t) => (
+        <button key={t.id} title={t.label} role="radio" aria-checked={current === t.id}
+          onClick={() => applyTheme(t.id)}
+          class={`size-3 rounded-full border transition-transform hover:scale-125 ${current === t.id ? "border-parch-100 scale-110" : "border-line"}`}
+          style={{ background: t.dot }} />
+      ))}
+    </span>
+  );
+}
+
+// ── atoms ───────────────────────────────────────────────────────────────
 const Badge = ({ agent }: { agent: Agent }) => (
-  <span class={`text-[10px] font-bold px-1.5 py-0.5 rounded ${agent === "pi" ? "bg-orange-500/20 text-orange-400" : "bg-violet-500/20 text-violet-400"}`}>
-    {agent === "pi" ? "PI" : "HERMES"}
+  <span class={`inline-flex items-center gap-1.5 text-[11px] font-medium shrink-0 ${agent === "pi" ? "text-pi" : "text-hermes"}`}>
+    <span class={`size-1.5 rounded-full ${agent === "pi" ? "bg-pi" : "bg-hermes"}`} />
+    {agent === "pi" ? "Pi" : "Hermes"}
   </span>
 );
 
 const fmtDate = (iso?: string) => (iso || "").slice(0, 16).replace("T", " ");
 const fmtNum = (n?: number) => (n == null ? "–" : n >= 1e6 ? (n / 1e6).toFixed(1) + "M" : n >= 1e3 ? (n / 1e3).toFixed(1) + "k" : String(n));
+const Meta = ({ children }: any) => <span class="flex gap-3 text-[11px] text-parch-500 mt-0.5">{children}</span>;
 
+// ── login ───────────────────────────────────────────────────────────────
 function Login() {
   const [email, setEmail] = useState("");
   const [pw, setPw] = useState("");
@@ -25,16 +57,16 @@ function Login() {
     setBusy(false);
   };
   return (
-    <div class="h-screen grid place-items-center">
-      <form onSubmit={go} class="w-80 space-y-3 bg-[#11151f] border border-[#232a38] rounded-xl p-6">
-        <div class="text-lg font-semibold">History</div>
-        <div class="text-xs text-slate-500 -mt-2">Cross-agent session archive</div>
-        <input class="w-full bg-[#0b0e14] border border-[#2a3140] rounded px-3 py-2 outline-none focus:border-sky-600"
-          type="email" value={email} onInput={(e: any) => setEmail(e.target.value)} placeholder="email" />
-        <input class="w-full bg-[#0b0e14] border border-[#2a3140] rounded px-3 py-2 outline-none focus:border-sky-600"
-          type="password" value={pw} onInput={(e: any) => setPw(e.target.value)} placeholder="password" autoFocus />
-        {err && <div class="text-red-400 text-xs">{err}</div>}
-        <button disabled={busy} class="w-full bg-sky-600 hover:bg-sky-500 disabled:opacity-50 rounded py-2 font-medium">
+    <div class="h-screen grid place-items-center bg-ink-900">
+      <form onSubmit={go} class="w-80 space-y-3 bg-ink-700 border border-line rounded-lg p-6 shadow-[0_8px_30px_rgba(0,0,0,.35)]">
+        <div class="font-display text-2xl font-semibold tracking-tight">History</div>
+        <div class="text-[12px] text-parch-500 -mt-2">Every chat, every file, from Pi and Hermes.</div>
+        <input class="w-full bg-ink-900 border border-line rounded px-3 py-2 outline-none focus:border-brass"
+          type="email" value={email} onInput={(e: any) => setEmail(e.target.value)} placeholder="Email" autoFocus />
+        <input class="w-full bg-ink-900 border border-line rounded px-3 py-2 outline-none focus:border-brass"
+          type="password" value={pw} onInput={(e: any) => setPw(e.target.value)} placeholder="Password" />
+        {err && <div class="text-alert text-xs">{err}</div>}
+        <button disabled={busy} class="w-full bg-brass hover:brightness-110 text-ink-900 font-semibold disabled:opacity-50 rounded py-2 transition-colors">
           {busy ? "Signing in…" : "Sign in"}
         </button>
       </form>
@@ -42,24 +74,24 @@ function Login() {
   );
 }
 
+// ── rail ────────────────────────────────────────────────────────────────
 function Stats() {
   const ss = S.sessions.value;
-  const total = ss.length;
   const msgs = ss.reduce((a, s) => a + (s.messageCount || 0), 0);
   const cost = ss.reduce((a, s) => a + (Number(s.totalCost) || 0), 0);
   const tok = ss.reduce((a, s) => a + (s.totalInput || 0) + (s.totalOutput || 0), 0);
+  const cell = (v: string, l: string) => (
+    <div><div class="font-display text-[15px] font-semibold text-parch-100">{v}</div><div class="text-parch-500">{l}</div></div>
+  );
   return (
-    <div class="grid grid-cols-4 gap-1 text-center text-[11px] px-3 py-2 border-b border-[#1b2130] bg-[#0e1219]">
-      <div><div class="font-semibold text-slate-200">{total}</div><div class="text-slate-500">chats</div></div>
-      <div><div class="font-semibold text-slate-200">{fmtNum(msgs)}</div><div class="text-slate-500">msgs</div></div>
-      <div><div class="font-semibold text-slate-200">{fmtNum(tok)}</div><div class="text-slate-500">tokens</div></div>
-      <div><div class="font-semibold text-slate-200">${cost.toFixed(2)}</div><div class="text-slate-500">cost</div></div>
+    <div class="grid grid-cols-4 gap-1 text-center text-[11px] px-3 py-2 border-b border-line-soft bg-ink-800">
+      {cell(String(ss.length), "chats")}{cell(fmtNum(msgs), "msgs")}{cell(fmtNum(tok), "tokens")}{cell("$" + cost.toFixed(2), "cost")}
     </div>
   );
 }
 
 function SessionList() {
-  if (S.searching.value) return <div class="p-4 text-slate-500 text-sm">searching…</div>;
+  if (S.searching.value) return <div class="p-4 text-parch-500 text-sm">Searching…</div>;
   const results = S.searchResults.value;
   const list = results ?? S.visible.value;
   return (
@@ -68,80 +100,93 @@ function SessionList() {
         results ? (
           <button key={r.$id} onClick={() => {
             const row = S.sessions.value.find((x) => x.sessionId === r.sessionId);
-            if (row) S.openSession(row, r.entryId);
+            if (row) { S.setVtDir("fade"); S.openSession(row, r.entryId); }
           }}
-            class="cv block w-full text-left px-3 py-2 border-b border-[#161c28] hover:bg-[#131926]">
-            <div class="text-[11px] text-sky-400/80 mono truncate">{(r.text || "").slice(0, 90)}</div>
-            <div class="text-[10px] text-slate-500 mt-0.5">{fmtDate(r.timestamp)} · {r.role || r.type}</div>
+            class="cv block w-full text-left px-3 py-2 border-b border-line-soft hover:bg-ink-700 transition-colors duration-120">
+            <div class="text-[12px] text-parch-100 mono truncate">{(r.text || "").slice(0, 90)}</div>
+            <Meta><span>{fmtDate(r.timestamp)}</span><span>{r.role || r.type}</span></Meta>
           </button>
         ) : (
-          <button key={r.agent + r.sessionId} onClick={() => S.openSession(r)}
-            class={`cv block w-full text-left px-3 py-2 border-b border-[#161c28] hover:bg-[#131926] ${S.selected.value === r ? "bg-[#18202f]" : ""}`}>
+          <button key={r.agent + r.sessionId} onClick={() => { S.setVtDir("fade"); S.openSession(r); }}
+            class={`cv block w-full text-left px-3 py-2 border-b border-line-soft hover:bg-ink-700 transition-colors duration-120 ${
+              S.selected.value === r ? "bg-ink-600 border-l-2 border-l-brass pl-[10px]" : ""}`}>
             <div class="flex items-center gap-2">
               <Badge agent={r.agent} />
-              <span class="truncate font-medium text-[13px]">{sessionTitle(r)}</span>
+              <span class="truncate font-display text-[14.5px] font-medium text-parch-100">{sessionTitle(r)}</span>
             </div>
-            <div class="text-[11px] text-slate-500 mt-0.5">
-              {fmtDate(r.startedAt)} · {r.messageCount ?? "–"} msgs · {r.toolCallCount ?? "–"} tools
-              {(r.endReason && r.endReason !== "null") ? ` · ${r.endReason}` : ""}
-            </div>
+            <Meta>
+              <span>{fmtDate(r.startedAt)}</span>
+              <span>{r.messageCount ?? "–"} msgs</span>
+              <span>{r.toolCallCount ?? "–"} tools</span>
+              {(r.endReason && r.endReason !== "null") ? <span>{r.endReason}</span> : null}
+            </Meta>
           </button>
         ))}
-      {!list.length && <div class="p-4 text-slate-500 text-sm">no sessions</div>}
+      {!list.length && (
+        <div class="p-4 text-parch-500 text-sm">
+          {results ? "No chats mention that. Try another phrase." : "The archive is quiet. End a chat in Pi or Hermes and it appears here."}
+        </div>
+      )}
     </div>
   );
 }
 
+// ── transcript ──────────────────────────────────────────────────────────
 function Item({ it }: { it: TItem }) {
-  const styles: Record<string, string> = {
-    user: "border-l-2 border-sky-500 bg-[#101725]",
-    assistant: "border-l-2 border-emerald-600/60 bg-[#0f151d]",
-    tool: "border-l-2 border-slate-700 bg-[#0d1119]",
-    system: "border-l-2 border-amber-600/50 bg-[#12100d]",
-  };
+  const label: Record<string, string> = { user: "You", assistant: "Assistant", tool: "Tool result", system: "Note" };
   return (
-    <div id={`e-${it.entryId}`} class={`cv rounded-r px-3 py-2 mb-2 ${styles[it.kind]}`}>
-      <div class="flex items-center gap-2 text-[10px] uppercase tracking-wide text-slate-500 mb-1">
-        <span>{it.kind}</span>
-        {it.ts && <span class="mono normal-case">{fmtDate(it.ts)}</span>}
-        {it.model && <span class="mono normal-case truncate">{it.model}</span>}
+    <div id={`e-${it.entryId}`} class="cv mb-4">
+      <div class="flex items-baseline gap-2 text-[11px] text-parch-500 mb-1">
+        <span class={`font-medium ${it.kind === "user" ? "text-brass" : ""}`}>{label[it.kind]}</span>
+        {it.ts && <span class="mono">{fmtDate(it.ts)}</span>}
+        {it.model && <span class="mono truncate opacity-70">{it.model}</span>}
       </div>
-      {it.text && <div class="pre-wrap text-[13px] max-h-[400px] overflow-y-auto">{it.text}</div>}
-      {it.tools.map((t) => (
-        <details class="mt-1 group">
-          <summary class="cursor-pointer text-[12px] mono text-fuchsia-300/80 hover:text-fuchsia-200 select-none">
-            ⚙ {t.name} <span class="text-slate-500">{t.args.slice(0, 70)}</span>
+      {it.text && (
+        <div class={`pre-wrap text-[13.5px] max-w-[80ch] ${
+          it.kind === "user" ? "border-l-2 border-brass pl-3 text-parch-100"
+          : it.kind === "system" ? "italic text-parch-300"
+          : it.kind === "tool" ? "mono text-[12px] text-parch-300 bg-ink-800 rounded p-2 max-h-64 overflow-y-auto"
+          : "text-parch-100"}`}>{it.text}</div>
+      )}
+      {it.tools.map((t, i) => (
+        <details key={i} class="mt-1 max-w-[80ch]">
+          <summary class="cursor-pointer text-[12px] mono text-parch-300 hover:text-brass select-none transition-colors">
+            <span class="opacity-70">⚙</span> {t.name} <span class="text-parch-500">{t.args.slice(0, 70)}</span>
           </summary>
-          <pre class="mt-1 p-2 bg-black/40 rounded text-[11px] mono overflow-x-auto max-h-72 whitespace-pre-wrap break-all">{t.args}</pre>
+          <pre class="mt-1 p-2 bg-ink-800 border border-line-soft rounded text-[11.5px] mono overflow-x-auto max-h-72 whitespace-pre-wrap break-all text-parch-300">{t.args}</pre>
         </details>
       ))}
     </div>
   );
 }
 
+// ── detail ──────────────────────────────────────────────────────────────
 function Detail() {
   const row = S.selected.value;
-  if (!row) return <div class="flex-1 grid place-items-center text-slate-600">pick a session ←</div>;
+  if (!row) return <div class="flex-1 grid place-items-center text-parch-500">Pick a session on the left — or press <span class="mono mx-1 text-brass">j</span></div>;
   const Tab = ({ id, label }: { id: "transcript" | "artifacts" | "info"; label: string }) => (
-    <button onClick={() => (S.tab.value = id)}
-      class={`px-3 py-1.5 text-sm border-b-2 ${S.tab.value === id ? "border-sky-500 text-slate-100" : "border-transparent text-slate-500 hover:text-slate-300"}`}>
+    <button onClick={() => S.setTab(id)}
+      class={`px-3 py-1.5 text-sm border-b-2 transition-colors duration-120 ${S.tab.value === id ? "border-brass text-parch-100" : "border-transparent text-parch-500 hover:text-parch-300"}`}>
       {label}{id === "artifacts" && S.artifacts.value ? ` (${S.artifacts.value.length})` : ""}
     </button>
   );
   return (
     <div class="flex-1 flex flex-col min-w-0">
-      <div class="px-4 pt-3 border-b border-[#1b2130]">
+      <div class="px-4 pt-3 border-b border-line">
         <div class="flex items-center gap-2">
           <Badge agent={row.agent} />
-          <span class="font-semibold truncate">{sessionTitle(row)}</span>
-          <span class="ml-auto flex gap-1">
-            <button onClick={() => S.exportSession(row, "gz")} class="text-[11px] px-2 py-1 rounded bg-[#1a2233] hover:bg-[#22304a]">↓ .jsonl.gz</button>
-            <button onClick={() => S.exportSession(row, "json")} class="text-[11px] px-2 py-1 rounded bg-[#1a2233] hover:bg-[#22304a]">↓ .json</button>
+          <span class="font-display text-xl font-semibold tracking-tight truncate">{sessionTitle(row)}</span>
+          <span class="ml-auto flex gap-1 shrink-0">
+            <button onClick={() => S.exportSession(row, "gz")} class="text-[11px] px-2 py-1 rounded bg-ink-600 hover:bg-line text-parch-300 hover:text-parch-100 transition-colors">↓ .jsonl.gz</button>
+            <button onClick={() => S.exportSession(row, "json")} class="text-[11px] px-2 py-1 rounded bg-ink-600 hover:bg-line text-parch-300 hover:text-parch-100 transition-colors">↓ .json</button>
           </span>
         </div>
-        <div class="text-[11px] text-slate-500 mt-1 mono truncate">
-          {row.cwd || row.slug || ""} · {fmtDate(row.startedAt)}{row.endedAt ? ` → ${fmtDate(row.endedAt)}` : ""}
-          {row.endReason ? ` · ${row.endReason}` : ""} · rev {row.revision ?? "–"} · {fmtNum(row.gzSizeBytes)} gz
+        <div class="flex gap-3 text-[11px] text-parch-500 mono mt-1 truncate">
+          <span>{row.cwd || row.slug || ""}</span>
+          <span>{fmtDate(row.startedAt)}{row.endedAt ? ` → ${fmtDate(row.endedAt)}` : ""}</span>
+          {row.endReason ? <span>{row.endReason}</span> : null}
+          <span>rev {row.revision ?? "–"}</span>
+          <span>{fmtNum(row.gzSizeBytes)} gz</span>
         </div>
         <div class="flex gap-1 mt-2">
           <Tab id="transcript" label="Transcript" />
@@ -149,8 +194,8 @@ function Detail() {
           <Tab id="info" label="Info" />
         </div>
       </div>
-      <div class="flex-1 overflow-y-auto p-4 min-w-0">
-        {S.loadingDetail.value && <div class="text-slate-500">loading transcript…</div>}
+      <div key={row.sessionId} class="flex-1 overflow-y-auto p-4 min-w-0 fadein">
+        {S.loadingDetail.value && <Skeleton lines={8} />}
         {!S.loadingDetail.value && S.tab.value === "transcript" && (S.transcript.value || []).map((it, i) => <Item key={i} it={it} />)}
         {!S.loadingDetail.value && S.tab.value === "artifacts" && <Artifacts row={row} />}
         {!S.loadingDetail.value && S.tab.value === "info" && <Info row={row} />}
@@ -159,17 +204,18 @@ function Detail() {
   );
 }
 
+// ── artifacts + diff ────────────────────────────────────────────────────
 function DiffView({ lines }: { lines: NonNullable<S.OpenArt["diff"]> }) {
   let oldNo = 0, newNo = 0;
   return (
     <div class="flex-1 overflow-auto text-[12px] mono">
       {lines.map((l, i) =>
         l.t === "gap" ? (
-          <div key={i} class="px-3 py-0.5 text-[11px] text-slate-600 bg-[#0c1017] border-y border-[#161c28]">⋯ {l.n} unchanged</div>
+          <div key={i} class="px-3 py-0.5 text-[11px] text-parch-500 bg-ink-800 border-y border-line-soft">⋯ {l.n} unchanged</div>
         ) : (
-          <div key={i} class={`cv flex ${l.t === "add" ? "bg-emerald-950/60 text-emerald-200" : l.t === "del" ? "bg-red-950/60 text-red-300" : "text-slate-400"}`}>
-            <span class="w-10 shrink-0 text-right pr-1 select-none text-slate-600 border-r border-[#1a2130]">{l.t !== "add" ? ++oldNo : ""}</span>
-            <span class="w-10 shrink-0 text-right pr-1 select-none text-slate-600 border-r border-[#1a2130]">{l.t !== "del" ? ++newNo : ""}</span>
+          <div key={i} class={`cv flex ${l.t === "add" ? "bg-add-bg text-add-fg" : l.t === "del" ? "bg-del-bg text-del-fg" : "text-parch-300"}`}>
+            <span class="w-10 shrink-0 text-right pr-1 select-none text-parch-500/60 border-r border-line-soft">{l.t !== "add" ? ++oldNo : ""}</span>
+            <span class="w-10 shrink-0 text-right pr-1 select-none text-parch-500/60 border-r border-line-soft">{l.t !== "del" ? ++newNo : ""}</span>
             <span class="w-5 shrink-0 select-none text-center">{l.t === "add" ? "+" : l.t === "del" ? "−" : " "}</span>
             <span class="whitespace-pre-wrap break-all pr-3">{l.s}</span>
           </div>
@@ -183,9 +229,9 @@ function HunkView({ patches }: { patches: { old: string; new: string }[] }) {
     <div class="flex-1 overflow-auto p-3 space-y-4 text-[12px] mono">
       {patches.map((p, i) => (
         <div key={i}>
-          <div class="text-[11px] text-slate-500 mb-1">patch {i + 1}</div>
-          {p.old && <pre class="whitespace-pre-wrap break-all rounded-l border-l-2 border-red-700 bg-red-950/50 text-red-300 p-2">− {p.old}</pre>}
-          {p.new && <pre class="whitespace-pre-wrap break-all rounded-l border-l-2 border-emerald-600 bg-emerald-950/50 text-emerald-200 p-2 mt-0.5">+ {p.new}</pre>}
+          <div class="text-[11px] text-parch-500 mb-1">patch {i + 1}</div>
+          {p.old && <pre class="whitespace-pre-wrap break-all rounded-l border-l-2 border-del-fg bg-del-bg text-del-fg p-2">− {p.old}</pre>}
+          {p.new && <pre class="whitespace-pre-wrap break-all rounded-l border-l-2 border-add-fg bg-add-bg text-add-fg p-2 mt-0.5">+ {p.new}</pre>}
         </div>
       ))}
     </div>
@@ -194,13 +240,16 @@ function HunkView({ patches }: { patches: { old: string; new: string }[] }) {
 
 function Artifacts({ row }: { row: S.Row }) {
   const arts = S.artifacts.value;
-  if (!arts) return <div class="text-slate-500">loading…</div>;
-  if (!arts.length) return <div class="text-slate-500">no artifacts recorded for this session</div>;
+  if (!arts) return <Skeleton lines={5} />;
+  if (!arts.length) return <div class="text-parch-500">No files were created in this chat.</div>;
   const oa = S.openArtifact.value;
   const ModeBtn = ({ id, label, enabled }: { id: "diff" | "hunks" | "file"; label: string; enabled: boolean }) => (
     <button disabled={!enabled}
       onClick={() => oa && S.openArtifact.value && (S.openArtifact.value = { ...oa, mode: id })}
-      class={`px-2 py-0.5 rounded text-[11px] ${oa?.mode === id ? "bg-sky-600 text-white" : enabled ? "bg-[#1a2233] text-slate-300 hover:bg-[#22304a]" : "bg-[#11151d] text-slate-700 cursor-not-allowed"}`}>
+      class={`px-2 py-0.5 rounded text-[11px] transition-colors duration-120 ${
+        oa?.mode === id ? "bg-brass text-ink-900 font-semibold"
+        : enabled ? "bg-ink-600 text-parch-300 hover:text-parch-100"
+        : "bg-ink-800 text-parch-500/40 cursor-not-allowed"}`}>
       {label}
     </button>
   );
@@ -209,17 +258,18 @@ function Artifacts({ row }: { row: S.Row }) {
       <div class="space-y-1 overflow-y-auto">
         {arts.map((a: any) => (
           <button key={a.$id} onClick={() => S.viewArtifact(row.agent, a, row)}
-            class={`cv block w-full text-left px-2 py-1.5 rounded text-[12px] hover:bg-[#151c2a] ${S.openArtifact.value?.path === a.path ? "bg-[#18202f]" : ""}`}>
-            <div class="mono truncate">{a.path?.split("/").pop()}</div>
-            <div class="text-[10px] text-slate-500">{a.op} · {a.source} · {fmtNum(a.sizeBytes)} B</div>
+            class={`cv block w-full text-left px-2 py-1.5 rounded text-[12px] hover:bg-ink-700 transition-colors duration-120 ${
+              S.openArtifact.value?.path === a.path ? "bg-ink-600 border-l-2 border-l-brass pl-[6px]" : ""}`}>
+            <div class="mono truncate text-parch-100">{a.path?.split("/").pop()}</div>
+            <div class="text-[10px] text-parch-500">{a.op} · {a.source} · {fmtNum(a.sizeBytes)} B</div>
           </button>
         ))}
       </div>
-      <div class="min-w-0 border border-[#1b2130] rounded-lg overflow-hidden flex flex-col">
+      <div class="min-w-0 border border-line rounded-lg overflow-hidden flex flex-col">
         {oa ? (
           <>
-            <div class="flex items-center gap-2 px-3 py-2 border-b border-[#1b2130] bg-[#0e1219]">
-              <span class="text-[11px] mono text-slate-400 truncate">{oa.path}</span>
+            <div class="flex items-center gap-2 px-3 py-2 border-b border-line bg-ink-800">
+              <span class="text-[11px] mono text-parch-300 truncate">{oa.path}</span>
               <span class="ml-auto flex gap-1 shrink-0">
                 <ModeBtn id="diff" label="Diff" enabled={!!oa.diff} />
                 <ModeBtn id="hunks" label="Patches" enabled={oa.patches.length > 0} />
@@ -228,9 +278,9 @@ function Artifacts({ row }: { row: S.Row }) {
             </div>
             {oa.mode === "diff" && oa.diff ? <DiffView lines={oa.diff} />
               : oa.mode === "hunks" && oa.patches.length ? <HunkView patches={oa.patches} />
-              : <pre class="flex-1 overflow-auto p-3 text-[12px] mono whitespace-pre-wrap break-all">{oa.text}</pre>}
+              : <pre class="flex-1 overflow-auto p-3 text-[12px] mono whitespace-pre-wrap break-all text-parch-100">{oa.text}</pre>}
           </>
-        ) : <div class="m-auto text-slate-600 text-sm">select a file</div>}
+        ) : <div class="m-auto text-parch-500 text-sm">The files this chat created will appear here.</div>}
       </div>
     </div>
   );
@@ -252,9 +302,9 @@ function Info({ row }: { row: S.Row }) {
     <table class="text-[12px]">
       <tbody>
         {pairs.filter(([, v]) => v != null && v !== "").map(([k, v]) => (
-          <tr key={k} class="border-b border-[#141a26]">
-            <td class="py-1 pr-4 text-slate-500 whitespace-nowrap align-top">{k}</td>
-            <td class="py-1 mono break-all">{String(v)}</td>
+          <tr key={k} class="border-b border-line-soft">
+            <td class="py-1 pr-4 text-parch-500 whitespace-nowrap align-top">{k}</td>
+            <td class="py-1 mono break-all text-parch-300">{String(v)}</td>
           </tr>
         ))}
       </tbody>
@@ -262,32 +312,52 @@ function Info({ row }: { row: S.Row }) {
   );
 }
 
+// ── app shell ───────────────────────────────────────────────────────────
 export function App() {
   useEffect(() => { S.boot(); }, []);
-  if (S.booting.value) return <div class="h-screen grid place-items-center text-slate-500">loading…</div>;
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement)?.tagName;
+      const typing = tag === "INPUT" || tag === "TEXTAREA";
+      if (e.key === "/" && !typing) { e.preventDefault(); document.getElementById("search-input")?.focus(); return; }
+      if (e.key === "Escape") { (document.activeElement as HTMLElement)?.blur?.(); return; }
+      if (typing || e.metaKey || e.ctrlKey || e.altKey) return;
+      const list = S.visible.value as any[];
+      if (!list.length) return;
+      const i = list.findIndex((r) => r === S.selected.value);
+      if (e.key === "j" || e.key === "ArrowDown") { S.setVtDir("down"); S.openSession(list[Math.min(list.length - 1, i + 1)]); e.preventDefault(); }
+      if (e.key === "k" || e.key === "ArrowUp")   { S.setVtDir("up");   S.openSession(list[Math.max(0, i - 1)]); e.preventDefault(); }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  if (S.booting.value) return <div class="h-screen grid place-items-center bg-ink-900"><Skeleton lines={6} /></div>;
   if (!S.authed.value) return <Login />;
   return (
     <div class="h-screen flex overflow-hidden">
-      <div class="w-[340px] shrink-0 border-r border-[#1b2130] flex flex-col bg-[#0d1119]">
+      <div class="w-[340px] shrink-0 border-r border-line flex flex-col bg-ink-800">
         <div class="p-3 pb-2 flex items-center gap-2">
-          <span class="font-bold tracking-tight">History</span>
-          <button onClick={S.doLogout} class="ml-auto text-[11px] text-slate-500 hover:text-slate-300">sign out</button>
+          <span class="font-display text-lg font-semibold tracking-tight">History</span>
+          <ThemePicker />
+          <button onClick={S.doLogout} class="text-[11px] text-parch-500 hover:text-parch-100 transition-colors">sign out</button>
         </div>
         <div class="px-3 pb-2 flex gap-1">
           {(["all", "pi", "hermes"] as const).map((a) => (
-            <button onClick={() => { S.agentFilter.value = a; S.searchResults.value = null; }}
-              class={`px-2 py-0.5 rounded-full text-[11px] border ${S.agentFilter.value === a ? "border-sky-500 text-sky-300 bg-sky-500/10" : "border-[#2a3140] text-slate-400"}`}>
+            <button key={a} onClick={() => { S.agentFilter.value = a; S.searchResults.value = null; }}
+              class={`px-2 py-0.5 rounded-full text-[11px] border transition-colors duration-120 ${
+                S.agentFilter.value === a ? "border-brass text-brass" : "border-line text-parch-300 hover:text-parch-100"}`}>
               {a === "all" ? "All" : a === "pi" ? "Pi" : "Hermes"}
             </button>
           ))}
         </div>
         <div class="px-3 pb-2">
-          <input
-            class="w-full bg-[#0b0e14] border border-[#2a3140] rounded px-2.5 py-1.5 text-[13px] outline-none focus:border-sky-600"
-            placeholder="full-text search… (Enter)"
+          <input id="search-input"
+            class="w-full bg-ink-900 border border-line rounded px-2.5 py-1.5 text-[13px] outline-none focus:border-brass placeholder:text-parch-500 transition-colors"
+            placeholder="Search every chat… (press /)"
             value={S.query.value}
             onInput={(e: any) => S.query.value = e.target.value}
-            onKeyDown={(e: any) => { if (e.key === "Enter") S.runSearch(); if (e.key === "Escape") { S.query.value = ""; S.searchResults.value = null; } }}
+            onKeyDown={(e: any) => { if (e.key === "Enter") S.runSearch(); if (e.key === "Escape") { S.query.value = ""; S.searchResults.value = null; e.target.blur(); } }}
           />
         </div>
         <Stats />
@@ -295,7 +365,7 @@ export function App() {
       </div>
       <Detail />
       {S.error.value && (
-        <div class="fixed bottom-4 right-4 bg-red-900/80 border border-red-700 text-red-100 text-sm rounded px-4 py-2"
+        <div class="fixed bottom-4 right-4 bg-del-bg border border-del-fg/40 text-del-fg text-sm rounded px-4 py-2 cursor-pointer"
           onClick={() => (S.error.value = "")}>
           {S.error.value} ✕
         </div>

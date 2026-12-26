@@ -1,13 +1,115 @@
 @import "tailwindcss";
 
+/* ── Archive Reading Room — default theme tokens ─────────────────────── */
+@theme {
+  --color-ink-900: #14110D;   /* page */
+  --color-ink-800: #1A1611;   /* rail */
+  --color-ink-700: #211C16;   /* card */
+  --color-ink-600: #2A241C;   /* hover/selected */
+  --color-line: #352E24;      /* borders */
+  --color-line-soft: #262019; /* hairlines */
+  --color-parch-100: #ECE6DA; /* primary text */
+  --color-parch-300: #B5AA96; /* secondary */
+  --color-parch-500: #7D7360; /* muted */
+  --color-brass: #C9A227;     /* focus / active / primary */
+  --color-pi: #E07B39;
+  --color-hermes: #A78BCF;
+  --color-add-bg: #1E2A1C;
+  --color-add-fg: #A9C996;
+  --color-del-bg: #2B1A16;
+  --color-del-fg: #DE9982;
+  --color-alert: #E06C5A;
+  --font-display: "Fraunces", "Iowan Old Style", Palatino, Georgia, serif;
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, "JetBrains Mono", Menlo, monospace;
+}
+
+/* ── Slate — Linear-precision cool dark ──────────────────────────────── */
+html[data-theme="slate"] {
+  --color-ink-900: #101318; --color-ink-800: #151920; --color-ink-700: #1A1F28;
+  --color-ink-600: #232936; --color-line: #2E3644; --color-line-soft: #1E242F;
+  --color-parch-100: #E2E6ED; --color-parch-300: #9AA3B2; --color-parch-500: #667085;
+  --color-brass: #6C9EF8;
+  --color-add-bg: #16241C; --color-add-fg: #9CC9A8;
+  --color-del-bg: #261717; --color-del-fg: #DE9E9E;
+  --color-alert: #E06060;
+  --font-display: var(--font-sans);
+}
+
+/* ── Paper — light-first reading room ────────────────────────────────── */
+html[data-theme="paper"] {
+  color-scheme: light;
+  --color-ink-900: #F5F3EE; --color-ink-800: #EDEAE2; --color-ink-700: #FFFFFF;
+  --color-ink-600: #E4E0D4; --color-line: #D5D0C2; --color-line-soft: #E6E2D6;
+  --color-parch-100: #23211C; --color-parch-300: #57534A; --color-parch-500: #8A857A;
+  --color-brass: #8F6318;
+  --color-pi: #C05F1F; --color-hermes: #7C5BB8;
+  --color-add-bg: #E4EFE0; --color-add-fg: #2F5E2A;
+  --color-del-bg: #F3E2DC; --color-del-fg: #8A3A28;
+  --color-alert: #B04434;
+}
+
+/* ── Terminal — phosphor archive ─────────────────────────────────────── */
+html[data-theme="terminal"] {
+  --color-ink-900: #0C0E0C; --color-ink-800: #10130F; --color-ink-700: #161A15;
+  --color-ink-600: #1E241C; --color-line: #2C352A; --color-line-soft: #1A201A;
+  --color-parch-100: #D8E4D0; --color-parch-300: #93A88C; --color-parch-500: #5E7058;
+  --color-brass: #7DD3A0;
+  --color-add-bg: #14261A; --color-add-fg: #9FD8AE;
+  --color-del-bg: #261512; --color-del-fg: #DE9982;
+  --color-alert: #D97757;
+  --font-display: var(--font-mono);
+}
+
 :root { color-scheme: dark; }
-body { font: 14px/1.5 system-ui, sans-serif; background: #0b0e14; color: #dbe1ea; }
+html[data-theme="paper"] { color-scheme: light; }
+html { background: var(--color-ink-900); }
+body { font: 13.5px/1.55 var(--font-sans); color: var(--color-parch-100); }
+
+::selection { background: color-mix(in srgb, var(--color-brass) 35%, transparent); }
 
 .cv { content-visibility: auto; contain-intrinsic-size: auto 120px; }
 
+:focus-visible { outline: 2px solid var(--color-brass); outline-offset: 1px; border-radius: 2px; }
+
 ::-webkit-scrollbar { width: 10px; height: 10px; }
-::-webkit-scrollbar-thumb { background: #2a3140; border-radius: 6px; }
+::-webkit-scrollbar-thumb { background: var(--color-line); border-radius: 6px; }
 ::-webkit-scrollbar-track { background: transparent; }
 
-.mono { font-family: ui-monospace, "JetBrains Mono", Menlo, monospace; }
+.mono { font-family: var(--font-mono); }
 .pre-wrap { white-space: pre-wrap; word-break: break-word; }
+
+@font-face {
+  font-family: "Fraunces";
+  src: url("/fonts/fraunces-600-latin.woff2") format("woff2");
+  font-weight: 600; font-style: normal; font-display: swap;
+}
+
+/* skeleton shimmer */
+.skel { position: relative; overflow: hidden; background: var(--color-ink-700); border-radius: 4px; }
+.skel::after {
+  content: ""; position: absolute; inset: 0;
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--color-parch-100) 6%, transparent), transparent);
+  animation: shimmer 1.4s infinite;
+}
+@keyframes shimmer { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
+
+/* content swap fade (fallback when View Transitions unsupported) */
+@keyframes fadein { from { opacity: 0; transform: translateY(2px); } to { opacity: 1; transform: none; } }
+.fadein { animation: fadein 160ms ease-out; }
+
+/* directional view transitions */
+html.vt-down ::view-transition-old(root) { animation: vt-out-up 140ms ease-in both; }
+html.vt-down ::view-transition-new(root) { animation: vt-in-down 180ms ease-out both; }
+html.vt-up   ::view-transition-old(root) { animation: vt-out-down 140ms ease-in both; }
+html.vt-up   ::view-transition-new(root) { animation: vt-in-up 180ms ease-out both; }
+@keyframes vt-out-up   { to { opacity: 0; transform: translateY(-8px); } }
+@keyframes vt-in-down  { from { opacity: 0; transform: translateY(8px); } }
+@keyframes vt-out-down { to { opacity: 0; transform: translateY(8px); } }
+@keyframes vt-in-up    { from { opacity: 0; transform: translateY(-8px); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .skel::after, .fadein { animation: none; }
+  * { transition-duration: 0ms !important; }
+  ::view-transition-old(root), ::view-transition-new(root) { animation: none !important; }
+}

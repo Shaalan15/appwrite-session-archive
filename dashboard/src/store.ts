@@ -31,6 +31,20 @@ export type OpenArt = {
 };
 export const loadingDetail = signal(false);
 
+// ── View Transitions (Chromium / Safari 18.2+ / Firefox 144+; fade fallback otherwise)
+let vtDir: "fade" | "down" | "up" = "fade";
+export const setVtDir = (d: "fade" | "down" | "up") => { vtDir = d; };
+export function vt(fn: () => void) {
+  const doc = document as any;
+  const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (typeof doc.startViewTransition !== "function" || reduce) { fn(); return; }
+  const cls = vtDir === "down" ? "vt-down" : vtDir === "up" ? "vt-up" : "";
+  if (cls) doc.documentElement.classList.add(cls);
+  const t = doc.startViewTransition(fn);
+  t.finished.finally(() => { if (cls) doc.documentElement.classList.remove(cls); });
+}
+export const setTab = (id: "transcript" | "artifacts" | "info") => vt(() => { tab.value = id; });
+
 export const visible = computed(() => {
   let list = sessions.value;
   if (agentFilter.value !== "all") list = list.filter((s) => s.agent === agentFilter.value);
@@ -74,12 +88,14 @@ export async function runSearch() {
 }
 
 export async function openSession(row: Row, jumpEntry?: string) {
-  selected.value = row;
-  tab.value = "transcript";
-  transcript.value = null;
-  artifacts.value = null;
-  openArtifact.value = null;
-  loadingDetail.value = true;
+  vt(() => {
+    selected.value = row;
+    tab.value = "transcript";
+    transcript.value = null;
+    artifacts.value = null;
+    openArtifact.value = null;
+    loadingDetail.value = true;
+  });
   try {
     const entries = await api.fetchTranscript(row.agent, row.fileId);
     transcript.value = row.agent === "pi" ? normalizePi(entries) : normalizeHermes(entries);
