@@ -179,14 +179,15 @@ function Minimap({ items, agent }: { items: TItem[]; agent: Agent }) {
       const sh = sc.scrollHeight || 1, sct = sc.getBoundingClientRect().top;
       const SLOTS = 140;
       const best = new Map<number, { pct: number; kind: string; idx: number }>();
-      const rank: Record<string, number> = { tool: 0, system: 1, assistant: 2, user: 3 };
+      const rank: Record<string, number> = { tool: 0, activity: 1, system: 2, assistant: 3, user: 4 };
       items.forEach((it, i) => {
         const el = document.getElementById(jumpId(it, i));
         if (!el) return;
+        const kind = it.kind === "assistant" && !it.text.trim() && it.tools.length ? "activity" : it.kind;
         const pct = Math.min(99.6, Math.max(0, ((el.getBoundingClientRect().top - sct + sc.scrollTop) / sh) * 100));
         const slot = Math.floor((pct / 100) * SLOTS);
         const prev = best.get(slot);
-        if (!prev || rank[it.kind] > rank[prev.kind]) best.set(slot, { pct, kind: it.kind, idx: i });
+        if (!prev || rank[kind] > rank[prev.kind]) best.set(slot, { pct, kind, idx: i });
       });
       setTicks([...best.values()].sort((a, b) => a.pct - b.pct));
     };
@@ -222,12 +223,12 @@ function Minimap({ items, agent }: { items: TItem[]; agent: Agent }) {
   return (
     <div class="absolute top-2 bottom-2 right-0 w-4 z-10" aria-label="Message outline">
       {ticks.map((tk) => (
-        <button key={tk.idx} title={tk.kind === "user" ? "your message" : tk.kind === "assistant" ? "model reply" : "tool traffic"}
+        <button key={tk.idx} title={tk.kind === "user" ? "your message" : tk.kind === "assistant" ? "model reply" : tk.kind === "activity" ? "tool calls" : "tool output"}
           onClick={() => document.getElementById(jumpId(items[tk.idx], tk.idx))?.scrollIntoView({ block: "start" })}
           class="absolute right-1.5 w-1.5 hover:w-2.5 rounded-full transition-all"
           style={{ top: `${tk.pct}%`, height: height(tk.kind),
             background: color(tk.kind),
-            opacity: tk.kind === "user" ? (tk.idx === cur ? 1 : 0.6) : tk.kind === "tool" ? 0.3 : 0.75 }} />
+            opacity: tk.kind === "user" ? (tk.idx === cur ? 1 : 0.6) : (tk.kind === "tool" || tk.kind === "activity") ? 0.35 : 0.75 }} />
       ))}
       <div class="absolute right-1 w-3 rounded-sm border border-brass/70 pointer-events-none"
         style={{ top: `${geo.top}%`, height: `${Math.max(2, geo.h)}%` }} />
