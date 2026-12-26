@@ -1,5 +1,5 @@
 import { h, Fragment } from "preact";
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import * as S from "./store";
 import { sessionTitle } from "./store";
 import type { TItem } from "./normalize";
@@ -166,30 +166,26 @@ function SessionList() {
 // ── transcript ──────────────────────────────────────────────────────────
 const jumpId = (it: TItem, i: number) => it.entryId ? `e-${it.entryId}` : `i-${i}`;
 
-/** Message outline: every item bucketed into slots, color-coded by kind
- *  (brass = you, agent hue = model, grey = tool traffic). Click a tick to jump. */
-function Minimap({ items, agent }: { items: TItem[]; agent: Agent }) {
+/** Your-message outline: brass ticks for user inputs only. Hover or touch
+ *  expands the strip; sliding along it snaps the transcript between messages. */
+function Minimap({ items }: { items: TItem[] }) {
   const [geo, setGeo] = useState({ top: 0, h: 100 });
   const [cur, setCur] = useState(-1);
-  const [ticks, setTicks] = useState<{ pct: number; kind: string; idx: number }[]>([]);
+  const [ticks, setTicks] = useState<{ pct: number; idx: number }[]>([]);
+  const [active, setActive] = useState(false);
+  const scrub = useRef(-1);
   useEffect(() => {
     const sc = document.getElementById("tscroller");
     if (!sc) return;
     const compute = () => {
       const sh = sc.scrollHeight || 1, sct = sc.getBoundingClientRect().top;
-      const SLOTS = 140;
-      const best = new Map<number, { pct: number; kind: string; idx: number }>();
-      const rank: Record<string, number> = { tool: 0, activity: 1, system: 2, assistant: 3, user: 4 };
+      const ts: { pct: number; idx: number }[] = [];
       items.forEach((it, i) => {
+        if (it.kind !== "user") return;
         const el = document.getElementById(jumpId(it, i));
-        if (!el) return;
-        const kind = it.kind === "assistant" && !it.text.trim() && it.tools.length ? "activity" : it.kind;
-        const pct = Math.min(99.6, Math.max(0, ((el.getBoundingClientRect().top - sct + sc.scrollTop) / sh) * 100));
-        const slot = Math.floor((pct / 100) * SLOTS);
-        const prev = best.get(slot);
-        if (!prev || rank[kind] > rank[prev.kind]) best.set(slot, { pct, kind, idx: i });
+        if (el) ts.push({ idx: i, pct: Math.min(99.6, Math.max(0, ((el.getBoundingClientRect().top - sct + sc.scrollTop) / sh) * 100)) });
       });
-      setTicks([...best.values()].sort((a, b) => a.pct - b.pct));
+      setTicks(ts);
     };
     compute();
     const t = setTimeout(compute, 500); // re-measure once content-visibility settles layout
@@ -215,22 +211,43 @@ function Minimap({ items, agent }: { items: TItem[]; agent: Agent }) {
     return () => { clearTimeout(t); sc.removeEventListener("scroll", onScroll); if (raf) cancelAnimationFrame(raf); };
   }, [items]);
   if (ticks.length < 2) return null;
-  const color = (k: string) =>
-    k === "user" ? "var(--color-brass)"
-    : k === "assistant" ? (agent === "pi" ? "var(--color-pi)" : "var(--color-hermes)")
-    : "var(--color-parch-500)";
-  const height = (k: string) => (k === "user" ? 6 : k === "assistant" ? 4 : 2);
+
+  const jumpTo = (idx: number) => {
+    if (idx < 0 || idx === scrub.current) return;
+    scrub.current = idx;
+    document.getElementById(jumpId(items[idx], idx))?.scrollIntoView({ block: "start" });
+  };
+  const pctAt = (e: any) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    return Math.max(0, Math.min(100, ((e.clientY - r.top) / r.height) * 100));
+  };
+  const nearest = (pct: number) => {
+    let best = -1, bd = Infinity;
+    for (const t of ticks) { const d = Math.abs(t.pct - pct); if (d < bd) { bd = d; best = t.idx; } }
+    return best;
+  };
   return (
-    <div class="absolute top-2 bottom-2 right-0 w-4 z-10" aria-label="Message outline">
+    <div aria-label="Your messages outline"
+      class={`absolute top-2 bottom-2 right-0 z-10 cursor-pointer transition-[width] duration-150 ${active ? "w-12" : "w-5"}`}
+      style={{ touchAction: "none" }}
+      onPointerEnter={() => setActive(true)}
+      onPointerLeave={() => { if (scrub.current < 0) setActive(false); }}
+      onPointerDown={(e: any) => {
+        setActive(true); scrub.current = -1;
+        try { e.currentTarget.setPointerCapture(e.pointerId); } catch {}
+        jumpTo(nearest(pctAt(e)));
+      }}
+      onPointerMove={(e: any) => { if (scrub.current >= 0) jumpTo(nearest(pctAt(e))); }}
+      onPointerUp={(e: any) => { scrub.current = -1; try { e.currentTarget.releasePointerCapture(e.pointerId); } catch {} }}
+      onPointerCancel={() => { scrub.current = -1; }}
+    >
       {ticks.map((tk) => (
-        <button key={tk.idx} title={tk.kind === "user" ? "your message" : tk.kind === "assistant" ? "model reply" : tk.kind === "activity" ? "tool calls" : "tool output"}
-          onClick={() => document.getElementById(jumpId(items[tk.idx], tk.idx))?.scrollIntoView({ block: "start" })}
-          class="absolute right-1.5 w-1.5 hover:w-2.5 rounded-full transition-all"
-          style={{ top: `${tk.pct}%`, height: height(tk.kind),
-            background: color(tk.kind),
-            opacity: tk.kind === "user" ? (tk.idx === cur ? 1 : 0.6) : (tk.kind === "tool" || tk.kind === "activity") ? 0.35 : 0.75 }} />
+        <div key={tk.idx} class={`absolute rounded-full transition-all duration-150 ${active ? "left-1.5 right-1.5" : "right-2 w-1.5"}`}
+          style={{ top: `${tk.pct}%`, height: active ? 8 : 6,
+            background: "var(--color-brass)", opacity: tk.idx === cur ? 1 : 0.55,
+            boxShadow: tk.idx === cur ? "0 0 6px var(--color-brass)" : "none" }} />
       ))}
-      <div class="absolute right-1 w-3 rounded-sm border border-brass/70 pointer-events-none"
+      <div class="absolute right-1 w-3 rounded-sm border border-brass/60 pointer-events-none"
         style={{ top: `${geo.top}%`, height: `${Math.max(2, geo.h)}%` }} />
     </div>
   );
@@ -364,7 +381,7 @@ function Detail() {
           {!S.loadingDetail.value && S.tab.value === "artifacts" && <Artifacts row={row} />}
           {!S.loadingDetail.value && S.tab.value === "info" && <Info row={row} />}
         </div>
-        {!S.loadingDetail.value && S.tab.value === "transcript" && <Minimap items={S.transcript.value || []} agent={row.agent} />}
+        {!S.loadingDetail.value && S.tab.value === "transcript" && <Minimap items={S.transcript.value || []} />}
       </div>
     </div>
   );
