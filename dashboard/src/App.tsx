@@ -133,7 +133,7 @@ function SessionList() {
             if (row) { S.setVtDir("fade"); S.openSession(row, r.entryId); S.drawerOpen.value = false; }
           }}
             class="cv block w-full text-left px-3 py-2.5 md:py-2 border-b border-line-soft hover:bg-ink-700 transition-colors duration-120">
-            <div class="text-[12px] text-parch-100 mono truncate">{(r.text || "").slice(0, 90)}</div>
+            <div class="text-[12px] text-parch-100 mono truncate">{(r.text || "").replace(/^::[\w-]+\{[^}\n]*\}[ \t]*$/gm, "").trim().slice(0, 90)}</div>
             <Meta><span>{fmtDate(r.timestamp)}</span><span>{r.role || r.type}</span></Meta>
           </button>
         ) : (
