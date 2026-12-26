@@ -110,8 +110,8 @@ export function Md({ text }: { text: string }) {
         const u = /^(\s*)[-*+] (.+)/.exec(lines[i]);
         const o = /^(\s*)(\d+)[.)] (.+)/.exec(lines[i]);
         if (!u && !o) break;
-        const g = (u || o)![1];
-        items.push({ marker: u ? "•" : `${o![2]}.`, depth: Math.min(3, Math.floor(g.length / 2)), text: (u || o)![2] });
+        const indent = (u || o)![1];
+        items.push({ marker: u ? "•" : `${o![2]}.`, depth: Math.min(3, Math.floor(indent.length / 2)), text: u ? u[2] : o![3] });
         i++;
       }
       out.push(<div key={k++} class="my-1.5 space-y-1">
