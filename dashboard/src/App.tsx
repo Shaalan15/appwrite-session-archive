@@ -289,9 +289,10 @@ function PreviewCard({ path, agent }: { path: string; agent: Agent }) {
       + `<script>(function(){`
       + `function fix(){document.querySelectorAll("svg[viewBox]").forEach(function(s){var v=(s.getAttribute("viewBox")||"").split(/[\\s,]+/);`
       + `if(v.length===4&&v[2]>0&&v[3]>0){s.style.width="100%";s.style.height="auto";s.style.aspectRatio=v[2]+" / "+v[3];}});}`
-      + `function p(){fix();try{var b=document.body;var h=Math.max(b.scrollHeight,b.offsetHeight);`
+      + `function p(){fix();try{var b=document.body;if(!b)return;var h=Math.max(b.scrollHeight,b.offsetHeight);`
       + `if(h>60)parent.postMessage({__histH:h},"*")}catch(e){}}`
-      + `addEventListener("load",p);new ResizeObserver(p).observe(document.body);setTimeout(p,300);setTimeout(p,1200)})();</script>`;
+      + `function boot(){p();new ResizeObserver(p).observe(document.body);setTimeout(p,300);setTimeout(p,1200)}`
+      + `if(document.body)boot();else addEventListener("DOMContentLoaded",boot);addEventListener("load",p)})();</script>`;
     if (/<head>/i.test(src)) return src.replace(/<head>/i, "<head>" + inject);
     if (/<html[^>]*>/i.test(src)) return src.replace(/<html[^>]*>/i, (m) => m + "<head>" + inject + "</head>");
     return inject + src;
