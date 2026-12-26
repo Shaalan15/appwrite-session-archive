@@ -355,6 +355,9 @@ def export_session(conn: sqlite3.Connection, sid: str, cfg: dict):
         "totalInput": srow["input_tokens"], "totalOutput": srow["output_tokens"],
         "cacheRead": srow["cache_read_tokens"], "cacheWrite": srow["cache_write_tokens"],
         "totalCost": srow["actual_cost_usd"] if srow["actual_cost_usd"] is not None else (srow["estimated_cost_usd"] or 0),
+        "apiCallCount": srow["api_call_count"],
+        "durationMin": (round(max(0.0, ((srow["ended_at"] or srow["last_activity_at"] or srow["started_at"]) - srow["started_at"]) / 60.0), 1)
+                        if srow["started_at"] else None),
         "sizeBytes": len(jsonl), "gzSizeBytes": None, "sha256": None,
         "fileId": None, "revision": None,
         "title": clip(srow["title"] or "", 512),
@@ -577,7 +580,16 @@ def sync_session(ap: Appwrite, cfg: dict, state: dict, conn: sqlite3.Connection,
         if "journalRev" not in prev:
             prev["journalRev"] = journal_rev(conn, sid)
             save_state(state)
-        if prev.get("media") is not None:
+        if prev.get("media") is None:
+            pass  # transcript unchanged but media never processed — fall through to media pass
+        elif prev.get("metrics") is None:
+            # one-time session-row refresh so pre-metrics rows gain apiCallCount/durationMin
+            sess_row["lastSyncAt"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
+            ap.upsert_row(cfg["dbId"], cfg["tSessions"], "hs-" + sha_hex(sid.encode())[:24], sess_row)
+            prev["metrics"] = True
+            save_state(state)
+            return {"status": "unchanged", "sessionId": sid}
+        else:
             return {"status": "unchanged", "sessionId": sid}
         # transcript unchanged but media was never processed (media feature added later)
         media_plan = plan_media(conn.execute(
@@ -643,7 +655,7 @@ def sync_session(ap: Appwrite, cfg: dict, state: dict, conn: sqlite3.Connection,
     ap.upsert_row(db_id, cfg["tSessions"], "hs-" + sha_hex(sid.encode())[:24], sess_row)
 
     state["sessions"][sid] = {"sha256": digest, "syncedAt": now, "files": files,
-                              "artifacts": known, "media": media_known,
+                              "artifacts": known, "media": media_known, "metrics": True,
                               "journalRev": journal_rev(conn, sid)}
     save_state(state)
     return {"status": "synced", "sessionId": sid, "entries": sess_row["entryCount"],

@@ -38,6 +38,8 @@ SCHEMA = {
             ("bigint", "cacheRead", {}),
             ("bigint", "cacheWrite", {}),
             ("float", "totalCost", {}),
+            ("bigint", "apiCallCount", {}),
+            ("float", "durationMin", {}),
             ("integer", "sizeBytes", {}),
             ("integer", "gzSizeBytes", {}),
             ("varchar", "sha256", {"size": 64}),

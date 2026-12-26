@@ -6,6 +6,7 @@ import type { TItem } from "./normalize";
 import type { Agent } from "./config";
 import { Skeleton } from "./Skeleton";
 import { toolLabel, humanizeResult, hue, hueSoft } from "./toolview";
+import { Md } from "./md";
 
 /** Structured, labeled rendering of a tool call's arguments. */
 function ArgsBlock({ argsRaw }: { argsRaw: string }) {
@@ -68,6 +69,8 @@ const Badge = ({ agent }: { agent: Agent }) => (
 );
 
 const fmtDate = (iso?: string) => (iso || "").slice(0, 16).replace("T", " ");
+const fmtDur = (m?: number) => m == null ? "" : m < 1 ? "<1m" : m < 90 ? `${Math.round(m)}m` : `${Math.floor(m / 60)}h ${Math.round(m % 60)}m`;
+const proj = (cwd?: string) => !cwd ? "" : cwd === "/home/shaalan" ? "~" : cwd.replace(/^\/home\/shaalan\/?/, "").split("/").slice(-2).join("/");
 const fmtNum = (n?: number) => (n == null ? "–" : n >= 1e6 ? (n / 1e6).toFixed(1) + "M" : n >= 1e3 ? (n / 1e3).toFixed(1) + "k" : String(n));
 const Meta = ({ children }: any) => <span class="flex gap-3 text-[11px] text-parch-500 mt-0.5">{children}</span>;
 
@@ -106,12 +109,13 @@ function Stats() {
   const msgs = ss.reduce((a, s) => a + (s.messageCount || 0), 0);
   const cost = ss.reduce((a, s) => a + (Number(s.totalCost) || 0), 0);
   const tok = ss.reduce((a, s) => a + (s.totalInput || 0) + (s.totalOutput || 0), 0);
+  const cache = ss.reduce((a, s) => a + (s.cacheRead || 0) + (s.cacheWrite || 0), 0);
   const cell = (v: string, l: string) => (
     <div><div class="font-display text-[15px] font-semibold text-parch-100">{v}</div><div class="text-parch-500">{l}</div></div>
   );
   return (
-    <div class="grid grid-cols-4 gap-1 text-center text-[11px] px-3 py-2 border-b border-line-soft bg-ink-800">
-      {cell(String(ss.length), "chats")}{cell(fmtNum(msgs), "msgs")}{cell(fmtNum(tok), "tokens")}{cell("$" + cost.toFixed(2), "cost")}
+    <div class="grid grid-cols-5 gap-1 text-center text-[11px] px-3 py-2 border-b border-line-soft bg-ink-800">
+      {cell(String(ss.length), "chats")}{cell(fmtNum(msgs), "msgs")}{cell(fmtNum(tok), "tokens")}{cell(fmtNum(cache), "cache")}{cell("$" + cost.toFixed(2), "cost")}
     </div>
   );
 }
@@ -142,8 +146,10 @@ function SessionList() {
             </div>
             <Meta>
               <span>{fmtDate(r.startedAt)}</span>
+              {r.durationMin != null && <span>{fmtDur(r.durationMin)}</span>}
               <span>{r.messageCount ?? "–"} msgs</span>
               <span>{r.toolCallCount ?? "–"} tools</span>
+              {proj(r.cwd) && <span class="truncate">{proj(r.cwd)}</span>}
               {(r.endReason && r.endReason !== "null") ? <span>{r.endReason}</span> : null}
             </Meta>
           </button>
@@ -198,10 +204,9 @@ function Item({ it, mediaList }: { it: TItem; mediaList: any[] }) {
           <pre class="mt-1 p-2 bg-ink-800 border border-line-soft rounded text-[11.5px] mono overflow-auto max-h-96 whitespace-pre-wrap break-all text-parch-300">{res.body}</pre>
         </details>
       ) : it.text && (
-        <div class={`pre-wrap text-[13.5px] ${
-          it.kind === "user" ? "border-l-2 border-brass pl-3 text-parch-100"
-          : it.kind === "system" ? "italic text-parch-300"
-          : "text-parch-100"}`}>{it.text}</div>
+        it.kind === "user" ? <div class="rounded-lg bg-ink-700/50 border border-line-soft px-3.5 py-2 text-parch-100"><Md text={it.text} /></div>
+        : it.kind === "system" ? <div class="italic text-parch-300 text-[13px] pre-wrap">{it.text}</div>
+        : <Md text={it.text} />
       )}
       {(it.images || []).map((im, i) => (
         <a key={"i" + i} href={`data:${im.mime};base64,${im.data}`} target="_blank" rel="noreferrer">
@@ -253,6 +258,9 @@ function Detail() {
         <div class="flex gap-3 text-[11px] text-parch-500 mono mt-1 truncate">
           <span>{row.cwd || row.slug || ""}</span>
           <span>{fmtDate(row.startedAt)}{row.endedAt ? ` → ${fmtDate(row.endedAt)}` : ""}</span>
+          {row.durationMin != null && <span>{fmtDur(row.durationMin)}</span>}
+          {row.apiCallCount != null && <span>{row.apiCallCount} api</span>}
+          {row.cacheRead ? <span>{fmtNum(row.cacheRead)} cache rd</span> : null}
           {row.endReason ? <span>{row.endReason}</span> : null}
           <span>rev {row.revision ?? "–"}</span>
           <span>{fmtNum(row.gzSizeBytes)} gz</span>
@@ -362,6 +370,7 @@ function Info({ row }: { row: S.Row }) {
     ["agent", row.agent], ["sessionId", row.sessionId], ["device", row.deviceId], ["hostname", row.hostname],
     ["cwd", row.cwd], ["models", row.models], ["providers", row.providers],
     ["messages", row.messageCount], ["tool calls", row.toolCallCount], ["entries", row.entryCount],
+    ["api calls", row.apiCallCount], ["duration", row.durationMin != null ? fmtDur(row.durationMin) : null],
     ["tokens in/out", `${fmtNum(row.totalInput)} / ${fmtNum(row.totalOutput)}`],
     ["cache r/w", `${fmtNum(row.cacheRead)} / ${fmtNum(row.cacheWrite)}`],
     ["cost", row.totalCost != null ? `$${Number(row.totalCost).toFixed(4)}` : "–"],

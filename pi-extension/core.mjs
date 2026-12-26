@@ -235,7 +235,7 @@ function buildMessageRows(sid, entries, cfg) {
 }
 
 /** Aggregate session-level stats for the sessions table + analytics. */
-function buildSessionStats(header, entries) {
+export function buildSessionStats(header, entries) {
   const models = new Set();
   const providers = new Set();
   let messageCount = 0;
@@ -245,7 +245,12 @@ function buildSessionStats(header, entries) {
   let cacheRead = 0;
   let cacheWrite = 0;
   let totalCost = 0;
+  let apiCallCount = 0;
+  let firstTs = header?.timestamp ? Date.parse(header.timestamp) : null;
+  let lastTs = firstTs;
   for (const e of entries) {
+    const ts = e.timestamp ? Date.parse(e.timestamp) : null;
+    if (ts) { if (firstTs === null || ts < firstTs) firstTs = ts; if (lastTs === null || ts > lastTs) lastTs = ts; }
     if (e.type === "message" && e.message) {
       messageCount++;
       const m = e.message;
@@ -253,6 +258,7 @@ function buildSessionStats(header, entries) {
       if (m.provider) providers.add(String(m.provider));
       if (Array.isArray(m.content)) toolCallCount += m.content.filter((b) => b?.type === "toolCall").length;
       if (m.usage) {
+        apiCallCount++;
         totalInput += Number(m.usage.input ?? 0);
         totalOutput += Number(m.usage.output ?? 0);
         cacheRead += Number(m.usage.cacheRead ?? 0);
@@ -283,6 +289,8 @@ function buildSessionStats(header, entries) {
     cacheRead,
     cacheWrite,
     totalCost: Math.round(totalCost * 1e6) / 1e6,
+    apiCallCount,
+    durationMin: firstTs && lastTs && lastTs > firstTs ? Math.round((lastTs - firstTs) / 600) / 10 : 0,
   };
 }
 
@@ -474,6 +482,8 @@ export async function syncSessionFile(filePath, cfg, state, clients) {
     cacheRead: stats.cacheRead,
     cacheWrite: stats.cacheWrite,
     totalCost: stats.totalCost,
+    apiCallCount: stats.apiCallCount,
+    durationMin: stats.durationMin,
     sizeBytes: raw.length,
     gzSizeBytes: gz.length,
     sha256,
