@@ -18,5 +18,7 @@ tar czf /tmp/history-site.tar.gz -C dist .
 
 echo "deploying to Appwrite Sites (site: $APPWRITE_SITE_ID)…"
 appwrite client --endpoint "$VITE_APPWRITE_ENDPOINT" --project-id "$VITE_APPWRITE_PROJECT" --key "$APPWRITE_API_KEY" >/dev/null
+# the CLI resolves the project from appwrite.config.json in the CWD — ensure it exists where we deploy
+printf '{"projectId": "%s"}\n' "$VITE_APPWRITE_PROJECT" > /tmp/appwrite.config.json
 ( cd /tmp && appwrite sites create-deployment --site-id "$APPWRITE_SITE_ID" --code ./history-site.tar.gz --activate -j | grep -E '"status"|"\\$id"' )
 echo "done."
