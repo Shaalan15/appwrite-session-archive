@@ -14,6 +14,9 @@ const clip = (s: string, n = 2000) => (s.length > n ? s.slice(0, n) + "…" : s)
 // pasted-media reference tokens we replace with real rendered media
 const STRIP_RE = /(?:MEDIA:|@image:|@file:)([^\n]*?\.(?:png|jpe?g|gif|webp|svg|bmp|m4a|mp3|wav|ogg|opus|flac|mp4|webm|mov|pdf|md|txt|json|html|oui)|\/[^\s]+)/gi;
 const stripMediaRefs = (s: string) => s.replace(STRIP_RE, "").replace(/[ \t]{2,}/g, " ").replace(/\n{3,}/g, "\n\n").trim();
+// chat-app widget directives (::preview{...} etc.) — meaningless outside the live chat
+const DIRECTIVE_RE = /^::[\w-]+\{[^}\n]*\}[ \t]*$/gm;
+const stripAll = (s: string) => stripMediaRefs(s.replace(DIRECTIVE_RE, "")).replace(/\n{3,}/g, "\n\n").trim();
 
 /** Hermes export format: {type:'session'} header + {type:'message', role, content, toolCalls:[{function}]} */
 export function normalizeHermes(entries: any[]): TItem[] {
@@ -26,7 +29,7 @@ export function normalizeHermes(entries: any[]): TItem[] {
     }));
     let text = e.content || "";
     if (e.role === "tool") text = `[${e.toolName || "?"}] ${text}`;
-    else if (e.role === "user") text = stripMediaRefs(text);
+    else text = stripAll(text);
     out.push({ kind: e.role === "tool" ? "tool" : e.role === "user" ? "user" : "assistant",
                text, tools, ts: e.timestamp, entryId: String(e.id ?? ""), });
   }
@@ -58,7 +61,7 @@ export function normalizePi(entries: any[]): TItem[] {
     if (typeof m.content === "string") text = m.content;
     const role = m.role === "toolResult" ? "tool" : m.role === "user" ? "user" : "assistant";
     if (role === "tool") text = `[${m.toolName || "?"}] ${text}`;
-    if (role === "user") text = stripMediaRefs(text);
+    else text = stripAll(text);
     out.push({ kind: role, text, tools, images: images.length ? images : undefined, ts: e.timestamp, entryId: String(e.id ?? ""), model: m.model });
   }
   return out;
