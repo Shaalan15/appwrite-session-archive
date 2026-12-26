@@ -130,15 +130,15 @@ function SessionList() {
         results ? (
           <button key={r.$id} onClick={() => {
             const row = S.sessions.value.find((x) => x.sessionId === r.sessionId);
-            if (row) { S.setVtDir("fade"); S.openSession(row, r.entryId); }
+            if (row) { S.setVtDir("fade"); S.openSession(row, r.entryId); S.drawerOpen.value = false; }
           }}
-            class="cv block w-full text-left px-3 py-2 border-b border-line-soft hover:bg-ink-700 transition-colors duration-120">
+            class="cv block w-full text-left px-3 py-2.5 md:py-2 border-b border-line-soft hover:bg-ink-700 transition-colors duration-120">
             <div class="text-[12px] text-parch-100 mono truncate">{(r.text || "").slice(0, 90)}</div>
             <Meta><span>{fmtDate(r.timestamp)}</span><span>{r.role || r.type}</span></Meta>
           </button>
         ) : (
-          <button key={r.agent + r.sessionId} onClick={() => { S.setVtDir("fade"); S.openSession(r); }}
-            class={`cv block w-full text-left px-3 py-2 border-b border-line-soft hover:bg-ink-700 transition-colors duration-120 ${
+          <button key={r.agent + r.sessionId} onClick={() => { S.setVtDir("fade"); S.openSession(r); S.drawerOpen.value = false; }}
+            class={`cv block w-full text-left px-3 py-2.5 md:py-2 border-b border-line-soft hover:bg-ink-700 transition-colors duration-120 ${
               S.selected.value === r ? "bg-ink-600 border-l-2 border-l-brass pl-[10px]" : ""}`}>
             <div class="flex items-center gap-2">
               <Badge agent={r.agent} />
@@ -164,6 +164,63 @@ function SessionList() {
 }
 
 // ── transcript ──────────────────────────────────────────────────────────
+const jumpId = (it: TItem, i: number) => it.entryId ? `e-${it.entryId}` : `i-${i}`;
+
+/** Hermes-style message outline: a tick per user message + viewport marker. */
+function Minimap({ items }: { items: TItem[] }) {
+  const [geo, setGeo] = useState({ top: 0, h: 100 });
+  const [cur, setCur] = useState(-1);
+  const [ticks, setTicks] = useState<{ i: number; pct: number }[]>([]);
+  useEffect(() => {
+    const sc = document.getElementById("tscroller");
+    if (!sc) return;
+    const compute = () => {
+      const sh = sc.scrollHeight || 1, sct = sc.getBoundingClientRect().top;
+      const ts: { i: number; pct: number }[] = [];
+      items.forEach((it, i) => {
+        if (it.kind !== "user") return;
+        const el = document.getElementById(jumpId(it, i));
+        if (el) ts.push({ i, pct: Math.min(99, ((el.getBoundingClientRect().top - sct + sc.scrollTop) / sh) * 100) });
+      });
+      setTicks(ts);
+    };
+    compute();
+    const t = setTimeout(compute, 500); // re-measure once content-visibility settles layout
+    let raf = 0;
+    const onScroll = () => {
+      if (raf) return;
+      raf = requestAnimationFrame(() => {
+        raf = 0;
+        const st = sc.scrollTop, sh = sc.scrollHeight || 1, ch = sc.clientHeight;
+        setGeo({ top: (st / sh) * 100, h: Math.min(100, (ch / sh) * 100) });
+        const sct = sc.getBoundingClientRect().top;
+        let c = -1;
+        items.forEach((it, i) => {
+          if (it.kind !== "user") return;
+          const el = document.getElementById(jumpId(it, i));
+          if (el && el.getBoundingClientRect().top <= sct + 90) c = i;
+        });
+        setCur(c);
+      });
+    };
+    sc.addEventListener("scroll", onScroll, { passive: true });
+    onScroll();
+    return () => { clearTimeout(t); sc.removeEventListener("scroll", onScroll); if (raf) cancelAnimationFrame(raf); };
+  }, [items]);
+  if (ticks.length < 2) return null;
+  return (
+    <div class="absolute top-2 bottom-2 right-0 w-4 z-10" aria-label="Message outline">
+      {ticks.map(({ i, pct }) => (
+        <button key={i} title="Jump to your message"
+          onClick={() => document.getElementById(jumpId(items[i], i))?.scrollIntoView({ block: "start" })}
+          class="absolute right-1.5 w-1.5 hover:w-2.5 rounded-full transition-all"
+          style={{ top: `${pct}%`, height: 3, background: i === cur ? "var(--color-brass)" : "var(--color-parch-500)", opacity: i === cur ? 1 : 0.5 }} />
+      ))}
+      <div class="absolute right-1 w-3 rounded-sm border border-brass/70 pointer-events-none"
+        style={{ top: `${geo.top}%`, height: `${Math.max(2, geo.h)}%` }} />
+    </div>
+  );
+}
 function MediaView({ mm }: { mm: any }) {
   const [url, setUrl] = useState("");
   useEffect(() => {
@@ -185,11 +242,11 @@ function MediaView({ mm }: { mm: any }) {
   return <a href={url} download={mm.name} class="inline-flex items-center gap-1.5 my-1 px-2 py-1 rounded bg-ink-800 border border-line-soft text-[12px] mono text-parch-300 hover:text-brass">📎 {mm.name}</a>;
 }
 
-function Item({ it, mediaList }: { it: TItem; mediaList: any[] }) {
+function Item({ it, mediaList, idx }: { it: TItem; mediaList: any[]; idx: number }) {
   const label: Record<string, string> = { user: "You", assistant: "Assistant", tool: "Tool result", system: "Note" };
   const res = it.kind === "tool" && it.text ? humanizeResult(it.text) : null;
   return (
-    <div id={`e-${it.entryId}`} class="cv mb-4">
+    <div id={jumpId(it, idx)} class="cv mb-4">
       <div class="flex items-baseline gap-2 text-[11px] text-parch-500 mb-1">
         <span class={`font-medium ${it.kind === "user" ? "text-brass" : ""}`}>{label[it.kind]}</span>
         {it.ts && <span class="mono">{fmtDate(it.ts)}</span>}
@@ -240,7 +297,7 @@ function Detail() {
   if (!row) return <div class="flex-1 grid place-items-center text-parch-500">Pick a session on the left — or press <span class="mono mx-1 text-brass">j</span></div>;
   const Tab = ({ id, label }: { id: "transcript" | "artifacts" | "info"; label: string }) => (
     <button onClick={() => S.setTab(id)}
-      class={`px-3 py-1.5 text-sm border-b-2 transition-colors duration-120 ${S.tab.value === id ? "border-brass text-parch-100" : "border-transparent text-parch-500 hover:text-parch-300"}`}>
+      class={`px-3 py-2 md:py-1.5 text-sm border-b-2 transition-colors duration-120 ${S.tab.value === id ? "border-brass text-parch-100" : "border-transparent text-parch-500 hover:text-parch-300"}`}>
       {label}{id === "artifacts" && S.artifacts.value ? ` (${S.artifacts.value.length})` : ""}
     </button>
   );
@@ -248,6 +305,8 @@ function Detail() {
     <div class="flex-1 flex flex-col min-w-0">
       <div class="px-4 pt-3 border-b border-line">
         <div class="flex items-center gap-2">
+          <button onClick={() => (S.drawerOpen.value = true)} title="Chats"
+            class="md:hidden grid place-items-center size-8 rounded border border-line text-parch-300 shrink-0">☰</button>
           <Badge agent={row.agent} />
           <span class="font-display text-xl font-semibold tracking-tight truncate">{sessionTitle(row)}</span>
           <span class="ml-auto flex gap-1 shrink-0">
@@ -255,7 +314,7 @@ function Detail() {
             <button onClick={() => S.exportSession(row, "json")} class="text-[11px] px-2 py-1 rounded bg-ink-600 hover:bg-line text-parch-300 hover:text-parch-100 transition-colors">↓ .json</button>
           </span>
         </div>
-        <div class="flex gap-3 text-[11px] text-parch-500 mono mt-1 truncate">
+        <div class="flex flex-wrap gap-x-3 gap-y-0.5 text-[11px] text-parch-500 mono mt-1">
           <span>{row.cwd || row.slug || ""}</span>
           <span>{fmtDate(row.startedAt)}{row.endedAt ? ` → ${fmtDate(row.endedAt)}` : ""}</span>
           {row.durationMin != null && <span>{fmtDur(row.durationMin)}</span>}
@@ -271,13 +330,16 @@ function Detail() {
           <Tab id="info" label="Info" />
         </div>
       </div>
-      <div key={row.sessionId} class="flex-1 overflow-y-auto p-4 min-w-0 fadein">
-        {S.loadingDetail.value && <Skeleton lines={8} />}
-        {!S.loadingDetail.value && S.tab.value === "transcript" && (S.transcript.value || []).map((it, i) => (
-          <Item key={i} it={it} mediaList={it.entryId ? (mediaBy.get(it.entryId) || []) : []} />
-        ))}
-        {!S.loadingDetail.value && S.tab.value === "artifacts" && <Artifacts row={row} />}
-        {!S.loadingDetail.value && S.tab.value === "info" && <Info row={row} />}
+      <div class="flex-1 relative min-w-0">
+        <div id="tscroller" key={row.sessionId} class="h-full overflow-y-auto p-4 pr-6 min-w-0 fadein">
+          {S.loadingDetail.value && <Skeleton lines={8} />}
+          {!S.loadingDetail.value && S.tab.value === "transcript" && (S.transcript.value || []).map((it, i) => (
+            <Item key={i} it={it} idx={i} mediaList={it.entryId ? (mediaBy.get(it.entryId) || []) : []} />
+          ))}
+          {!S.loadingDetail.value && S.tab.value === "artifacts" && <Artifacts row={row} />}
+          {!S.loadingDetail.value && S.tab.value === "info" && <Info row={row} />}
+        </div>
+        {!S.loadingDetail.value && S.tab.value === "transcript" && <Minimap items={S.transcript.value || []} />}
       </div>
     </div>
   );
@@ -393,13 +455,50 @@ function Info({ row }: { row: S.Row }) {
 }
 
 // ── app shell ───────────────────────────────────────────────────────────
+function Rail({ mobile = false }: { mobile?: boolean }) {
+  const close = () => { if (mobile) S.drawerOpen.value = false; else S.railOpen.value = false; };
+  return (
+    <div class={`flex-col bg-ink-800 border-r border-line ${
+      mobile ? "fixed inset-y-0 left-0 z-50 w-[86vw] max-w-[360px] shadow-2xl" : "hidden md:flex w-[340px] shrink-0"}`}>
+      <div class="p-3 pb-2 flex items-center gap-2">
+        <span class="font-display text-lg font-semibold tracking-tight">History</span>
+        <button onClick={close} title={mobile ? "Close" : "Hide list (b)"}
+          class="grid place-items-center size-7 rounded border border-line text-parch-300 hover:text-brass hover:border-brass transition-colors text-[14px]"
+        >◧</button>
+        <ThemePicker />
+        <button onClick={S.doLogout} class="text-[11px] text-parch-500 hover:text-parch-100 transition-colors">sign out</button>
+      </div>
+      <div class="px-3 pb-2 flex gap-1.5">
+        {(["all", "pi", "hermes"] as const).map((a) => (
+          <button key={a} onClick={() => { S.agentFilter.value = a; S.searchResults.value = null; }}
+            class={`px-3 py-1.5 md:px-2 md:py-0.5 rounded-full text-[12px] md:text-[11px] border transition-colors duration-120 ${
+              S.agentFilter.value === a ? "border-brass text-brass" : "border-line text-parch-300 hover:text-parch-100"}`}>
+            {a === "all" ? "All" : a === "pi" ? "Pi" : "Hermes"}
+          </button>
+        ))}
+      </div>
+      <div class="px-3 pb-2">
+        <input id={mobile ? "search-input-m" : "search-input"}
+          class="w-full bg-ink-900 border border-line rounded px-2.5 py-2 md:py-1.5 text-[14px] md:text-[13px] outline-none focus:border-brass placeholder:text-parch-500 transition-colors"
+          placeholder="Search every chat… (press /)"
+          value={S.query.value}
+          onInput={(e: any) => S.query.value = e.target.value}
+          onKeyDown={(e: any) => { if (e.key === "Enter") S.runSearch(); if (e.key === "Escape") { S.query.value = ""; S.searchResults.value = null; e.target.blur(); } }}
+        />
+      </div>
+      <Stats />
+      <SessionList />
+    </div>
+  );
+}
+
 export function App() {
   useEffect(() => { S.boot(); }, []);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement)?.tagName;
       const typing = tag === "INPUT" || tag === "TEXTAREA";
-      if (e.key === "/" && !typing) { e.preventDefault(); document.getElementById("search-input")?.focus(); return; }
+      if (e.key === "/" && !typing) { e.preventDefault(); (document.getElementById("search-input") || document.getElementById("search-input-m"))?.focus(); return; }
       if (e.key === "Escape") { (document.activeElement as HTMLElement)?.blur?.(); return; }
       if (typing || e.metaKey || e.ctrlKey || e.altKey) return;
       if (e.key === "b" || e.key === "B") { S.railOpen.value = !S.railOpen.value; return; }
@@ -417,39 +516,18 @@ export function App() {
   if (!S.authed.value) return <Login />;
   return (
     <div class="h-screen flex overflow-hidden">
-      {S.railOpen.value ? (
-      <div class="w-[340px] shrink-0 border-r border-line flex flex-col bg-ink-800">
-        <div class="p-3 pb-2 flex items-center gap-2">
-          <span class="font-display text-lg font-semibold tracking-tight">History</span>
-          <button onClick={() => (S.railOpen.value = false)} title="Collapse list (b)"
-            class="text-parch-500 hover:text-parch-100 transition-colors text-sm">«</button>
-          <ThemePicker />
-          <button onClick={S.doLogout} class="text-[11px] text-parch-500 hover:text-parch-100 transition-colors">sign out</button>
-        </div>
-        <div class="px-3 pb-2 flex gap-1">
-          {(["all", "pi", "hermes"] as const).map((a) => (
-            <button key={a} onClick={() => { S.agentFilter.value = a; S.searchResults.value = null; }}
-              class={`px-2 py-0.5 rounded-full text-[11px] border transition-colors duration-120 ${
-                S.agentFilter.value === a ? "border-brass text-brass" : "border-line text-parch-300 hover:text-parch-100"}`}>
-              {a === "all" ? "All" : a === "pi" ? "Pi" : "Hermes"}
-            </button>
-          ))}
-        </div>
-        <div class="px-3 pb-2">
-          <input id="search-input"
-            class="w-full bg-ink-900 border border-line rounded px-2.5 py-1.5 text-[13px] outline-none focus:border-brass placeholder:text-parch-500 transition-colors"
-            placeholder="Search every chat… (press /)"
-            value={S.query.value}
-            onInput={(e: any) => S.query.value = e.target.value}
-            onKeyDown={(e: any) => { if (e.key === "Enter") S.runSearch(); if (e.key === "Escape") { S.query.value = ""; S.searchResults.value = null; e.target.blur(); } }}
-          />
-        </div>
-        <Stats />
-        <SessionList />
-      </div>
-      ) : (
-        <button onClick={() => (S.railOpen.value = true)} title="Expand list (b)"
-          class="fixed top-2 left-2 z-10 px-2 py-1 rounded bg-ink-700 border border-line text-parch-300 hover:text-parch-100 text-sm transition-colors">»</button>
+      {S.railOpen.value && <Rail />}
+      {!S.railOpen.value && (
+        <button onClick={() => (S.railOpen.value = true)} title="Show list (b)"
+          class="hidden md:flex fixed top-2 left-2 z-10 items-center gap-1.5 px-3 py-2 rounded-md bg-ink-700 border border-line text-parch-300 hover:text-brass hover:border-brass text-[13px] transition-colors">
+          ◧ List
+        </button>
+      )}
+      {S.drawerOpen.value && (
+        <>
+          <div class="fixed inset-0 bg-black/60 z-40 md:hidden" onClick={() => (S.drawerOpen.value = false)} />
+          <Rail mobile />
+        </>
       )}
       <Detail />
       {S.error.value && (

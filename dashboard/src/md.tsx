@@ -129,5 +129,5 @@ export function Md({ text }: { text: string }) {
     if (!buf.length) { buf.push(lines[i]); i++; }
     out.push(<p key={k++} class="my-1.5">{inline(buf.join("\n"))}</p>);
   }
-  return <div class="text-[13.5px] leading-relaxed min-w-0">{out}</div>;
+  return <div class="text-[14.5px] md:text-[13.5px] leading-relaxed min-w-0">{out}</div>;
 }

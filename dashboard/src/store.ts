@@ -33,6 +33,7 @@ export type OpenArt = {
 };
 export const loadingDetail = signal(false);
 export const railOpen = signal(true);
+export const drawerOpen = signal(false);
 
 // ── View Transitions (Chromium / Safari 18.2+ / Firefox 144+; fade fallback otherwise)
 let vtDir: "fade" | "down" | "up" = "fade";
