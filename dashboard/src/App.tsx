@@ -277,6 +277,25 @@ function PreviewCard({ path, agent }: { path: string; agent: Agent }) {
     window.addEventListener("message", onMsg);
     return () => window.removeEventListener("message", onMsg);
   }, []);
+  // parent-side measurement: sandboxed frames don't reliably report, so probe a
+  // scriptless copy at the real width in a hidden non-sandboxed iframe
+  useEffect(() => {
+    if (!open || !raw || !frame.current) return;
+    const width = Math.max(200, Math.round(frame.current.getBoundingClientRect().width));
+    const m = document.createElement("iframe");
+    m.setAttribute("aria-hidden", "true");
+    m.style.cssText = `position:fixed;left:-9999px;top:0;width:${width}px;height:100px;visibility:hidden`;
+    m.srcdoc = raw.replace(/<script[\s\S]*?<\/script>/gi, "");
+    m.onload = () => setTimeout(() => {
+      try {
+        const b = m.contentDocument?.body;
+        if (b) setH(Math.max(240, Math.min(2400, Math.max(b.scrollHeight, b.offsetHeight) + 12)));
+      } catch {}
+      m.remove();
+    }, 200);
+    document.body.appendChild(m);
+    return () => m.remove();
+  }, [open, raw]);
   if (!art) return <div class="my-1 text-[12px] text-parch-500">▦ widget <span class="mono">{name}</span> — file not in archive</div>;
   const themed = (src: string) => {
     S.theme.value; // recompute when the dashboard theme changes
