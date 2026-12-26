@@ -61,10 +61,12 @@ export async function fetchAllSessions() {
   return { pi, hermes: hm };
 }
 
-export async function searchMessages(term: string) {
-  const mk = (db: string) => listRows(db, "messages", [
-    q("search", [term], "text"), q("orderDesc", ["timestamp"], "timestamp"),
-  ]).then((rows) => rows.slice(0, 25));
+export async function searchMessages(term: string, includeTools = false) {
+  const mk = (db: string) => {
+    const extra = [q("search", [term], "text"), q("orderDesc", ["timestamp"], "timestamp")];
+    if (!includeTools) extra.push(q("equal", ["user", "assistant"], "role"));
+    return listRows(db, "messages", extra).then((rows) => rows.slice(0, 25));
+  };
   const [pi, hm] = await Promise.all([mk(AGENTS.pi.db), mk(AGENTS.hermes.db)]);
   return [...pi, ...hm].sort((a, b) => (b.timestamp || "").localeCompare(a.timestamp || ""));
 }

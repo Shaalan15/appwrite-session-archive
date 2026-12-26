@@ -582,6 +582,12 @@ function Rail({ mobile = false }: { mobile?: boolean }) {
         />
       </div>
       <Stats />
+      <label class="flex items-center gap-1.5 px-3 pb-2 text-[11px] text-parch-500 cursor-pointer select-none">
+        <input type="checkbox" checked={S.searchTools.value}
+          onChange={(e: any) => { S.searchTools.value = e.target.checked; if (S.query.value.trim()) S.runSearch(); }}
+          class="accent-brass" />
+        include tool output in search
+      </label>
       <SessionList />
     </div>
   );

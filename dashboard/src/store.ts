@@ -82,11 +82,13 @@ export async function doLogin(email: string, pw: string) {
 
 export function doLogout() { api.logout(); authed.value = false; sessions.value = []; }
 
+export const searchTools = signal(false);
+
 export async function runSearch() {
   const term = query.value.trim();
   if (!term) { searchResults.value = null; return; }
   searching.value = true;
-  try { searchResults.value = await api.searchMessages(term); }
+  try { searchResults.value = await api.searchMessages(term, searchTools.value); }
   catch (e: any) { error.value = e?.message || String(e); }
   finally { searching.value = false; }
 }
