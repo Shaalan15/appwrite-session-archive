@@ -294,7 +294,18 @@ function Detail() {
     const arr = mediaBy.get(mm.entryId) || [];
     arr.push(mm); mediaBy.set(mm.entryId, arr);
   }
-  if (!row) return <div class="flex-1 grid place-items-center text-parch-500">Pick a session on the left — or press <span class="mono mx-1 text-brass">j</span></div>;
+  if (!row) return (
+    <div class="flex-1 flex flex-col min-w-0">
+      <div class="px-4 pt-3 pb-3 border-b border-line flex items-center gap-2">
+        <button onClick={() => (S.drawerOpen.value = true)} title="Chats"
+          class="md:hidden grid place-items-center size-8 rounded border border-line text-parch-300 shrink-0">☰</button>
+        <span class="text-parch-500 text-sm">No chat selected</span>
+      </div>
+      <div class="flex-1 grid place-items-center text-parch-500 px-6 text-center">
+        Pick a chat from the list<span class="hidden md:inline"> — or press <span class="mono text-brass">j</span></span>
+      </div>
+    </div>
+  );
   const Tab = ({ id, label }: { id: "transcript" | "artifacts" | "info"; label: string }) => (
     <button onClick={() => S.setTab(id)}
       class={`px-3 py-2 md:py-1.5 text-sm border-b-2 transition-colors duration-120 ${S.tab.value === id ? "border-brass text-parch-100" : "border-transparent text-parch-500 hover:text-parch-300"}`}>
@@ -494,6 +505,7 @@ function Rail({ mobile = false }: { mobile?: boolean }) {
 
 export function App() {
   useEffect(() => { S.boot(); }, []);
+  useEffect(() => { if (window.innerWidth < 768) S.drawerOpen.value = true; }, []);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement)?.tagName;
