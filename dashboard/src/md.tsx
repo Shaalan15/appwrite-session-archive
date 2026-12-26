@@ -20,9 +20,9 @@ function inline(text: string): (string | VNode)[] {
     if (t[0] === "`")
       parts.push(<code key={k++} class={CODE_CLS} style={{ color: "var(--brass)" }}>{t.slice(1, -1)}</code>);
     else if (t.startsWith("**") || t.startsWith("__"))
-      parts.push(<strong key={k++} class="font-semibold text-parch-50">{t.slice(2, -2)}</strong>);
+      parts.push(<strong key={k++} class="font-semibold text-parch-50">{inline(t.slice(2, -2))}</strong>);
     else if (t[0] === "*")
-      parts.push(<em key={k++}>{t.slice(1, -1)}</em>);
+      parts.push(<em key={k++}>{inline(t.slice(1, -1))}</em>);
     else {
       const mm = /\[([^\]]+)\]\(([^)\s]+)[^)]*\)/.exec(t)!;
       const href = mm[2];

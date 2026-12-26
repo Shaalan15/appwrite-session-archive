@@ -276,12 +276,14 @@ function MediaView({ mm }: { mm: any }) {
 function Item({ it, mediaList, idx }: { it: TItem; mediaList: any[]; idx: number }) {
   const label: Record<string, string> = { user: "You", assistant: "Assistant", tool: "Tool result", system: "Note" };
   const res = it.kind === "tool" && it.text ? humanizeResult(it.text) : null;
+  // skip turns with nothing to show (e.g. Pi tool-call-less assistant stubs)
+  if (!it.text && !it.tools.length && !(it.images || []).length && !mediaList.length) return null;
   return (
     <div id={jumpId(it, idx)} class="cv mb-4">
-      <div class="flex items-baseline gap-2 text-[11px] text-parch-500 mb-1">
+      <div class="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-[11px] text-parch-500 mb-1">
         <span class={`font-medium ${it.kind === "user" ? "text-brass" : ""}`}>{label[it.kind]}</span>
         {it.ts && <span class="mono">{fmtDate(it.ts)}</span>}
-        {it.model && <span class="mono truncate opacity-70">{it.model}</span>}
+        {it.model && <span class="mono truncate max-w-[45vw] opacity-70">{it.model}</span>}
       </div>
       {it.kind === "tool" && res ? (
         <details class="group rounded-r border-l-2 pl-2" style={{ borderColor: hue(it.color) }}>
