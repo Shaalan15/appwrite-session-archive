@@ -292,7 +292,7 @@ function PreviewCard({ path, agent }: { path: string; agent: Agent }) {
       + `function p(){fix();try{var b=document.body;if(!b)return;var h=Math.max(b.scrollHeight,b.offsetHeight);`
       + `if(h>60)parent.postMessage({__histH:h},"*")}catch(e){}}`
       + `function boot(){p();new ResizeObserver(p).observe(document.body);setTimeout(p,300);setTimeout(p,1200)}`
-      + `if(document.body)boot();else addEventListener("DOMContentLoaded",boot);addEventListener("load",p)})();</script>`;
+      + `if(document.body)boot();else addEventListener("DOMContentLoaded",boot);addEventListener("load",p);addEventListener("resize",p)})();</script>`;
     if (/<head>/i.test(src)) return src.replace(/<head>/i, "<head>" + inject);
     if (/<html[^>]*>/i.test(src)) return src.replace(/<html[^>]*>/i, (m) => m + "<head>" + inject + "</head>");
     return inject + src;
