@@ -30,6 +30,7 @@ const SCHEMA = {
     name: "Pi sessions (metadata + analytics)",
     columns: [
       ["varchar", "sessionId", { size: 64 }],
+      ["varchar", "title", { size: 512 }],
       ["varchar", "deviceId", { size: 64 }],
       ["varchar", "hostname", { size: 128 }],
       ["varchar", "cwd", { size: 512 }],

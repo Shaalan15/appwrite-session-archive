@@ -36,6 +36,9 @@ const DEFAULTS = {
   keepRevisions: 3,
   maxTextChars: 100_000,
   maxArtifactBytes: 2 * 1024 * 1024,
+  titleEnabled: true,
+  titleEndpoint: "http://ai:8731/v1",
+  titleModel: "halogen-qwen3.8-flash-next",
   ignoreDirs: ["node_modules", ".git", "dist", "build", ".next", ".venv", "__pycache__", ".cache", ".turbo", "coverage"],
 };
 
@@ -136,6 +139,44 @@ function firstToolName(message) {
   if (!Array.isArray(c)) return null;
   for (const b of c) if (b?.type === "toolCall") return b.name || null;
   return null;
+}
+
+/** Ask the local model for a 2-5 word title. Returns null on any failure (titles are best-effort). */
+export async function generateTitle(entries, cfg) {
+  if (cfg.titleEnabled === false || !cfg.titleEndpoint) return null;
+  const textOf = (m) => {
+    const c = m?.content;
+    if (typeof c === "string") return c;
+    if (Array.isArray(c)) return c.filter((b) => b?.type === "text").map((b) => b.text).join(" ");
+    return "";
+  };
+  const user = entries.find((e) => e.type === "message" && e.message?.role === "user");
+  const asst = entries.find((e) => e.type === "message" && e.message?.role === "assistant");
+  const u = textOf(user?.message).slice(0, 700).trim();
+  if (!u) return null;
+  const a = textOf(asst?.message).slice(0, 300).trim();
+  try {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 30_000);
+    const res = await fetch(cfg.titleEndpoint.replace(/\/$/, "") + "/chat/completions", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      signal: ctrl.signal,
+      body: JSON.stringify({
+        model: cfg.titleModel || "halogen-qwen3.8-flash-next",
+        temperature: 0.3,
+        max_tokens: 300,
+        messages: [{ role: "user", content: `Give a 2-5 word title for this chat. Reply with ONLY the title, no quotes.\n\nUser: ${u}\nAssistant: ${a}` }],
+      }),
+    });
+    clearTimeout(timer);
+    const d = await res.json();
+    const title = String(d?.choices?.[0]?.message?.content || "")
+      .trim().replace(/^["'\s]+|["'\s]+$/g, "").split("\n")[0].slice(0, 80);
+    return title || null;
+  } catch {
+    return null;
+  }
 }
 
 /** Build message-table rows for every entry except the header. */
@@ -363,6 +404,8 @@ export async function syncSessionFile(filePath, cfg, state, clients) {
   const slug = basename(dirname(filePath));
   const stats = buildSessionStats(header, entries);
   const gz = gzipSync(raw);
+  let title = prev?.title ?? null;
+  if (!title) title = await generateTitle(entries, cfg);
 
   // 1. Upload the gzipped transcript (new revision first, old deleted after — no gap).
   const baseId = "sid-" + sid.replace(/-/g, "").slice(0, 28);
@@ -414,6 +457,7 @@ export async function syncSessionFile(filePath, cfg, state, clients) {
   // 4. Session row last — its presence with this sha marks a complete sync.
   await tables.upsertRow(DB_ID, T_SESSIONS, sid, {
     sessionId: sid,
+    title,
     deviceId: state.deviceId,
     hostname: hostname(),
     cwd: stats.cwd,
@@ -437,7 +481,7 @@ export async function syncSessionFile(filePath, cfg, state, clients) {
     revision: up.rev,
   });
 
-  state.sessions[sid] = { sha256, syncedAt: nowIso(), files: up.files, artifacts: artifactShas };
+  state.sessions[sid] = { sha256, title, syncedAt: nowIso(), files: up.files, artifacts: artifactShas };
   saveState(state);
 
   return { status: "synced", sessionId: sid, entries: entries.length, artifacts: artifactCount, bytes: gz.length };

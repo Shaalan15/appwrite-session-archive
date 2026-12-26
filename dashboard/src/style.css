@@ -24,18 +24,6 @@
   --font-mono: ui-monospace, "JetBrains Mono", Menlo, monospace;
 }
 
-/* ── Slate — Linear-precision cool dark ──────────────────────────────── */
-html[data-theme="slate"] {
-  --color-ink-900: #101318; --color-ink-800: #151920; --color-ink-700: #1A1F28;
-  --color-ink-600: #232936; --color-line: #2E3644; --color-line-soft: #1E242F;
-  --color-parch-100: #E2E6ED; --color-parch-300: #9AA3B2; --color-parch-500: #667085;
-  --color-brass: #6C9EF8;
-  --color-add-bg: #16241C; --color-add-fg: #9CC9A8;
-  --color-del-bg: #261717; --color-del-fg: #DE9E9E;
-  --color-alert: #E06060;
-  --font-display: var(--font-sans);
-}
-
 /* ── Paper — light-first reading room ────────────────────────────────── */
 html[data-theme="paper"] {
   color-scheme: light;
@@ -47,18 +35,6 @@ html[data-theme="paper"] {
   --color-add-bg: #E4EFE0; --color-add-fg: #2F5E2A;
   --color-del-bg: #F3E2DC; --color-del-fg: #8A3A28;
   --color-alert: #B04434;
-}
-
-/* ── Terminal — phosphor archive ─────────────────────────────────────── */
-html[data-theme="terminal"] {
-  --color-ink-900: #0C0E0C; --color-ink-800: #10130F; --color-ink-700: #161A15;
-  --color-ink-600: #1E241C; --color-line: #2C352A; --color-line-soft: #1A201A;
-  --color-parch-100: #D8E4D0; --color-parch-300: #93A88C; --color-parch-500: #5E7058;
-  --color-brass: #7DD3A0;
-  --color-add-bg: #14261A; --color-add-fg: #9FD8AE;
-  --color-del-bg: #261512; --color-del-fg: #DE9982;
-  --color-alert: #D97757;
-  --font-display: var(--font-mono);
 }
 
 :root { color-scheme: dark; }

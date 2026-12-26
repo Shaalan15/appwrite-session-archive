@@ -5,13 +5,12 @@ import { sessionTitle } from "./store";
 import type { TItem } from "./normalize";
 import type { Agent } from "./config";
 import { Skeleton } from "./Skeleton";
+import { toolLabel, humanizeResult, prettyArgs } from "./toolview";
 
 // ── themes ──────────────────────────────────────────────────────────────
 const THEMES = [
   { id: "archive", label: "Archive reading room", dot: "#C9A227" },
-  { id: "slate", label: "Slate precision", dot: "#6C9EF8" },
   { id: "paper", label: "Paper light", dot: "#8F6318" },
-  { id: "terminal", label: "Terminal phosphor", dot: "#7DD3A0" },
 ] as const;
 
 function applyTheme(id: string) {
@@ -134,6 +133,7 @@ function SessionList() {
 // ── transcript ──────────────────────────────────────────────────────────
 function Item({ it }: { it: TItem }) {
   const label: Record<string, string> = { user: "You", assistant: "Assistant", tool: "Tool result", system: "Note" };
+  const res = it.kind === "tool" && it.text ? humanizeResult(it.text) : null;
   return (
     <div id={`e-${it.entryId}`} class="cv mb-4">
       <div class="flex items-baseline gap-2 text-[11px] text-parch-500 mb-1">
@@ -141,24 +141,32 @@ function Item({ it }: { it: TItem }) {
         {it.ts && <span class="mono">{fmtDate(it.ts)}</span>}
         {it.model && <span class="mono truncate opacity-70">{it.model}</span>}
       </div>
-      {it.text && (
-        <div class={`pre-wrap text-[13.5px] max-w-[80ch] ${
+      {it.kind === "tool" && res ? (
+        <details class="group">
+          <summary class="cursor-pointer text-[12px] text-parch-300 hover:text-brass select-none transition-colors">
+            <span class="opacity-70">↳</span> {res.label} <span class="text-parch-500">{short(res.body, 64)}</span>
+          </summary>
+          <pre class="mt-1 p-2 bg-ink-800 border border-line-soft rounded text-[11.5px] mono overflow-auto max-h-96 whitespace-pre-wrap break-all text-parch-300">{res.body}</pre>
+        </details>
+      ) : it.text && (
+        <div class={`pre-wrap text-[13.5px] ${
           it.kind === "user" ? "border-l-2 border-brass pl-3 text-parch-100"
           : it.kind === "system" ? "italic text-parch-300"
-          : it.kind === "tool" ? "mono text-[12px] text-parch-300 bg-ink-800 rounded p-2 max-h-64 overflow-y-auto"
           : "text-parch-100"}`}>{it.text}</div>
       )}
       {it.tools.map((t, i) => (
-        <details key={i} class="mt-1 max-w-[80ch]">
-          <summary class="cursor-pointer text-[12px] mono text-parch-300 hover:text-brass select-none transition-colors">
-            <span class="opacity-70">⚙</span> {t.name} <span class="text-parch-500">{t.args.slice(0, 70)}</span>
+        <details key={i} class="mt-1">
+          <summary class="cursor-pointer text-[12px] text-parch-300 hover:text-brass select-none transition-colors">
+            <span class="opacity-70">⚙</span> {toolLabel(t.name, t.args)}
           </summary>
-          <pre class="mt-1 p-2 bg-ink-800 border border-line-soft rounded text-[11.5px] mono overflow-x-auto max-h-72 whitespace-pre-wrap break-all text-parch-300">{t.args}</pre>
+          <pre class="mt-1 p-2 bg-ink-800 border border-line-soft rounded text-[11.5px] mono overflow-x-auto max-h-96 whitespace-pre-wrap break-all text-parch-300">{prettyArgs(t.name, t.args)}</pre>
         </details>
       ))}
     </div>
   );
 }
+
+const short = (s: string, n: number) => (s.length > n ? s.slice(0, n).replace(/\s+/g, " ") + "…" : s.replace(/\s+/g, " "));
 
 // ── detail ──────────────────────────────────────────────────────────────
 function Detail() {
