@@ -348,6 +348,13 @@ function Item({ it, mediaList, idx, agent }: { it: TItem; mediaList: any[]; idx:
         </a>
       ))}
       {mediaList.map((mm) => <MediaView key={mm.$id} mm={mm} />)}
+      {(it.refs || []).length && !mediaList.length && !(it.images || []).length && it.kind !== "tool" ? (
+        <div class="flex flex-wrap gap-1.5 my-1">
+          {[...new Set(it.refs!)].map((n) => (
+            <span key={n} class="inline-flex items-center gap-1 px-2 py-1 rounded bg-ink-800 border border-line-soft text-[11.5px] mono text-parch-500">📎 {n} — not archived</span>
+          ))}
+        </div>
+      ) : null}
       {it.tools.map((t, i) => (
         <details key={i} class="mt-1 rounded-r border-l-2 pl-2" style={{ borderColor: hue(t.color) }}>
           <summary class="cursor-pointer text-[12px] text-parch-300 hover:text-parch-100 select-none transition-colors">

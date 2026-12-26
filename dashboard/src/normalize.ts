@@ -4,6 +4,7 @@ export type TItem = {
   tools: { name: string; args: string; color?: number }[];
   images?: { data: string; mime: string }[];
   parts?: Array<{ kind: "text" | "preview"; s: string }>;
+  refs?: string[];
   color?: number;
   ts?: string;
   entryId?: string;
@@ -41,6 +42,10 @@ function splitPreviews(raw: string): { parts?: Array<{ kind: "text" | "preview";
   return { parts };
 }
 
+// basenames of media refs in a message — used for "not archived" fallback chips
+const MEDIA_NAME_RE = /(?:MEDIA:|@image:|@file:)([^\n]*?\.(?:png|jpe?g|gif|webp|svg|bmp|m4a|mp3|wav|ogg|opus|flac|mp4|webm|mov|pdf)|\/[^\s]+)/gi;
+const extractRefs = (s: string) => [...s.matchAll(MEDIA_NAME_RE)].map((m) => (m[1] || "").trim().split("/").pop() || "").filter(Boolean);
+
 /** Hermes export format: {type:'session'} header + {type:'message', role, content, toolCalls:[{function}]} */
 export function normalizeHermes(entries: any[]): TItem[] {
   const out: TItem[] = [];
@@ -54,8 +59,9 @@ export function normalizeHermes(entries: any[]): TItem[] {
     if (e.role === "tool") text = `[${e.toolName || "?"}] ${text}`;
     else text = stripAll(text);
     const { parts } = e.role === "tool" ? {} : splitPreviews(e.content || "");
+    const refs = e.role === "tool" ? [] : [...new Set(extractRefs(e.content || ""))];
     out.push({ kind: e.role === "tool" ? "tool" : e.role === "user" ? "user" : "assistant",
-               text, tools, parts, ts: e.timestamp, entryId: String(e.id ?? ""), });
+               text, tools, parts, refs: refs.length ? refs : undefined, ts: e.timestamp, entryId: String(e.id ?? ""), });
   }
   return out;
 }
@@ -86,8 +92,9 @@ export function normalizePi(entries: any[]): TItem[] {
     const role = m.role === "toolResult" ? "tool" : m.role === "user" ? "user" : "assistant";
     if (role === "tool") text = `[${m.toolName || "?"}] ${text}`;
     const { parts } = role === "tool" ? {} : splitPreviews(text);
+    const refs = role === "tool" ? [] : [...new Set(extractRefs(text))];
     if (role !== "tool") text = stripAll(text);
-    out.push({ kind: role, text, tools, parts, images: images.length ? images : undefined, ts: e.timestamp, entryId: String(e.id ?? ""), model: m.model });
+    out.push({ kind: role, text, tools, parts, refs: refs.length ? refs : undefined, images: images.length ? images : undefined, ts: e.timestamp, entryId: String(e.id ?? ""), model: m.model });
   }
   return out;
 }
