@@ -166,23 +166,29 @@ function SessionList() {
 // ── transcript ──────────────────────────────────────────────────────────
 const jumpId = (it: TItem, i: number) => it.entryId ? `e-${it.entryId}` : `i-${i}`;
 
-/** Hermes-style message outline: a tick per user message + viewport marker. */
-function Minimap({ items }: { items: TItem[] }) {
+/** Message outline: every item bucketed into slots, color-coded by kind
+ *  (brass = you, agent hue = model, grey = tool traffic). Click a tick to jump. */
+function Minimap({ items, agent }: { items: TItem[]; agent: Agent }) {
   const [geo, setGeo] = useState({ top: 0, h: 100 });
   const [cur, setCur] = useState(-1);
-  const [ticks, setTicks] = useState<{ i: number; pct: number }[]>([]);
+  const [ticks, setTicks] = useState<{ pct: number; kind: string; idx: number }[]>([]);
   useEffect(() => {
     const sc = document.getElementById("tscroller");
     if (!sc) return;
     const compute = () => {
       const sh = sc.scrollHeight || 1, sct = sc.getBoundingClientRect().top;
-      const ts: { i: number; pct: number }[] = [];
+      const SLOTS = 140;
+      const best = new Map<number, { pct: number; kind: string; idx: number }>();
+      const rank: Record<string, number> = { tool: 0, system: 1, assistant: 2, user: 3 };
       items.forEach((it, i) => {
-        if (it.kind !== "user") return;
         const el = document.getElementById(jumpId(it, i));
-        if (el) ts.push({ i, pct: Math.min(99, ((el.getBoundingClientRect().top - sct + sc.scrollTop) / sh) * 100) });
+        if (!el) return;
+        const pct = Math.min(99.6, Math.max(0, ((el.getBoundingClientRect().top - sct + sc.scrollTop) / sh) * 100));
+        const slot = Math.floor((pct / 100) * SLOTS);
+        const prev = best.get(slot);
+        if (!prev || rank[it.kind] > rank[prev.kind]) best.set(slot, { pct, kind: it.kind, idx: i });
       });
-      setTicks(ts);
+      setTicks([...best.values()].sort((a, b) => a.pct - b.pct));
     };
     compute();
     const t = setTimeout(compute, 500); // re-measure once content-visibility settles layout
@@ -208,13 +214,20 @@ function Minimap({ items }: { items: TItem[] }) {
     return () => { clearTimeout(t); sc.removeEventListener("scroll", onScroll); if (raf) cancelAnimationFrame(raf); };
   }, [items]);
   if (ticks.length < 2) return null;
+  const color = (k: string) =>
+    k === "user" ? "var(--color-brass)"
+    : k === "assistant" ? (agent === "pi" ? "var(--color-pi)" : "var(--color-hermes)")
+    : "var(--color-parch-500)";
+  const height = (k: string) => (k === "user" ? 6 : k === "assistant" ? 4 : 2);
   return (
     <div class="absolute top-2 bottom-2 right-0 w-4 z-10" aria-label="Message outline">
-      {ticks.map(({ i, pct }) => (
-        <button key={i} title="Jump to your message"
-          onClick={() => document.getElementById(jumpId(items[i], i))?.scrollIntoView({ block: "start" })}
+      {ticks.map((tk) => (
+        <button key={tk.idx} title={tk.kind === "user" ? "your message" : tk.kind === "assistant" ? "model reply" : "tool traffic"}
+          onClick={() => document.getElementById(jumpId(items[tk.idx], tk.idx))?.scrollIntoView({ block: "start" })}
           class="absolute right-1.5 w-1.5 hover:w-2.5 rounded-full transition-all"
-          style={{ top: `${pct}%`, height: 3, background: i === cur ? "var(--color-brass)" : "var(--color-parch-500)", opacity: i === cur ? 1 : 0.5 }} />
+          style={{ top: `${tk.pct}%`, height: height(tk.kind),
+            background: color(tk.kind),
+            opacity: tk.kind === "user" ? (tk.idx === cur ? 1 : 0.6) : tk.kind === "tool" ? 0.3 : 0.75 }} />
       ))}
       <div class="absolute right-1 w-3 rounded-sm border border-brass/70 pointer-events-none"
         style={{ top: `${geo.top}%`, height: `${Math.max(2, geo.h)}%` }} />
@@ -350,7 +363,7 @@ function Detail() {
           {!S.loadingDetail.value && S.tab.value === "artifacts" && <Artifacts row={row} />}
           {!S.loadingDetail.value && S.tab.value === "info" && <Info row={row} />}
         </div>
-        {!S.loadingDetail.value && S.tab.value === "transcript" && <Minimap items={S.transcript.value || []} />}
+        {!S.loadingDetail.value && S.tab.value === "transcript" && <Minimap items={S.transcript.value || []} agent={row.agent} />}
       </div>
     </div>
   );
