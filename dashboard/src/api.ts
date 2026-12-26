@@ -74,6 +74,22 @@ export async function artifactsFor(agent: Agent, sessionId: string) {
   return listRows(a.db, "artifacts", [q("equal", [sessionId], "sessionId")]);
 }
 
+export async function mediaFor(agent: Agent, sessionId: string) {
+  const a = AGENTS[agent];
+  if (!a.mediaTable) return [];
+  return listRows(a.db, a.mediaTable, [q("equal", [sessionId], "sessionId")]);
+}
+
+export async function fetchMediaBlob(fileId: string): Promise<Blob> {
+  const s = sess();
+  const r = await fetch(`${EP}/storage/buckets/${AGENTS.hermes.mediaBucket}/files/${fileId}/download`, {
+    credentials: "include",
+    headers: { "X-Appwrite-Project": PROJ, ...(s ? { "X-Appwrite-Session": s.secret } : {}) },
+  });
+  if (!r.ok) throw new Error(`media ${fileId} -> ${r.status}`);
+  return r.blob();
+}
+
 /** Download + gunzip a transcript file (native DecompressionStream). */
 export async function fetchTranscript(agent: Agent, fileId: string): Promise<any[]> {
   const s = sess();

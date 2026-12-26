@@ -22,6 +22,7 @@ export const tab = signal<"transcript" | "artifacts" | "info">("transcript");
 export const transcript = signal<TItem[] | null>(null);
 export const transcriptMeta = signal<{ title: string; startedAt: string; models: string } | null>(null);
 export const artifacts = signal<any[] | null>(null);
+export const media = signal<any[]>([]);
 export const openArtifact = signal<OpenArt | null>(null);
 export type OpenArt = {
   path: string; text: string;
@@ -93,6 +94,7 @@ export async function openSession(row: Row, jumpEntry?: string) {
     tab.value = "transcript";
     transcript.value = null;
     artifacts.value = null;
+    media.value = [];
     openArtifact.value = null;
     loadingDetail.value = true;
   });
@@ -105,6 +107,9 @@ export async function openSession(row: Row, jumpEntry?: string) {
     api.artifactsFor(row.agent, row.sessionId)
       .then((a) => { artifacts.value = a; })
       .catch((e) => { artifacts.value = []; error.value = "artifacts failed: " + (e?.message || e); });
+    api.mediaFor(row.agent, row.sessionId)
+      .then((mm) => { media.value = mm; })
+      .catch(() => { media.value = []; });
     if (jumpEntry) setTimeout(() =>
       document.getElementById(`e-${CSS.escape(jumpEntry)}`)?.scrollIntoView({ block: "center" }), 250);
   } catch (e: any) {

@@ -2,12 +2,17 @@ export type TItem = {
   kind: "user" | "assistant" | "tool" | "system";
   text: string;
   tools: { name: string; args: string }[];
+  images?: { data: string; mime: string }[];
   ts?: string;
   entryId?: string;
   model?: string;
 };
 
 const clip = (s: string, n = 2000) => (s.length > n ? s.slice(0, n) + "…" : s);
+
+// pasted-media reference tokens we replace with real rendered media
+const STRIP_RE = /(?:MEDIA:|@image:|@file:)([^\n]*?\.(?:png|jpe?g|gif|webp|svg|bmp|m4a|mp3|wav|ogg|opus|flac|mp4|webm|mov|pdf|md|txt|json|html|oui)|\/[^\s]+)/gi;
+const stripMediaRefs = (s: string) => s.replace(STRIP_RE, "").replace(/[ \t]{2,}/g, " ").replace(/\n{3,}/g, "\n\n").trim();
 
 /** Hermes export format: {type:'session'} header + {type:'message', role, content, toolCalls:[{function}]} */
 export function normalizeHermes(entries: any[]): TItem[] {
@@ -20,6 +25,7 @@ export function normalizeHermes(entries: any[]): TItem[] {
     }));
     let text = e.content || "";
     if (e.role === "tool") text = `[${e.toolName || "?"}] ${text}`;
+    else if (e.role === "user") text = stripMediaRefs(text);
     out.push({ kind: e.role === "tool" ? "tool" : e.role === "user" ? "user" : "assistant",
                text, tools, ts: e.timestamp, entryId: String(e.id ?? ""), });
   }
@@ -38,19 +44,21 @@ export function normalizePi(entries: any[]): TItem[] {
     const m = e.message;
     let text = "";
     const tools: { name: string; args: string }[] = [];
+    const images: { data: string; mime: string }[] = [];
     const blocks = Array.isArray(m.content) ? m.content : [];
     for (const b of blocks) {
       if (!b || typeof b !== "object") continue;
       if (b.type === "text" && b.text) text += (text ? "\n" : "") + b.text;
       else if (b.type === "thinking") { /* keep transcripts readable: skip raw thinking */ }
       else if (b.type === "toolCall") tools.push({ name: b.name || "?", args: JSON.stringify(b.arguments ?? {}) });
-      else if (b.type === "image") text += (text ? "\n" : "") + "[image]";
+      else if (b.type === "image" && b.data) images.push({ data: String(b.data), mime: String(b.mimeType || "image/png") });
       else if (b.type === "toolResult" && b.content) text += (text ? "\n" : "") + String(b.content);
     }
     if (typeof m.content === "string") text = m.content;
     const role = m.role === "toolResult" ? "tool" : m.role === "user" ? "user" : "assistant";
     if (role === "tool") text = `[${m.toolName || "?"}] ${text}`;
-    out.push({ kind: role, text, tools, ts: e.timestamp, entryId: String(e.id ?? ""), model: m.model });
+    if (role === "user") text = stripMediaRefs(text);
+    out.push({ kind: role, text, tools, images: images.length ? images : undefined, ts: e.timestamp, entryId: String(e.id ?? ""), model: m.model });
   }
   return out;
 }

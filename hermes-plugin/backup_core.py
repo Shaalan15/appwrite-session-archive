@@ -19,6 +19,7 @@ import gzip
 import hashlib
 import json
 import os
+import re
 import sqlite3
 import tempfile
 import urllib.error
@@ -50,11 +51,14 @@ DEFAULTS = {
     "tSessions": "sessions",
     "tMessages": "messages",
     "tArtifacts": "artifacts",
+    "tMedia": "media",
     "bSessions": "hermes-sessions",
     "bArtifacts": "hermes-artifacts",
+    "bMedia": "hermes-media",
     "keepRevisions": 3,
     "maxTextChars": 16000,        # Appwrite mediumtext column ceiling
     "maxArtifactBytes": 2 * 1024 * 1024,
+    "maxMediaBytes": 10 * 1024 * 1024,
     "ignoreDirs": ["node_modules", ".git", "dist", "build", ".next", ".venv",
                    "__pycache__", ".cache", ".turbo", "coverage"],
 }
@@ -400,6 +404,96 @@ def plan_artifacts(msgs, cwd: str, cfg: dict) -> dict:
 
 
 # --------------------------------------------------------------------------
+# Media (pasted screenshots, voice messages, files)
+# --------------------------------------------------------------------------
+
+MEDIA_EXT = r"(?:png|jpe?g|gif|webp|svg|bmp|m4a|mp3|wav|ogg|opus|flac|mp4|webm|mov|pdf|md|txt|json|html|oui)"
+MEDIA_RE = re.compile(r"(?:MEDIA:|@image:|@file:)([^\n]*?\." + MEDIA_EXT + r"|/[^\s]+)", re.IGNORECASE)
+DATA_URI_RE = re.compile(r"data:(image/[a-zA-Z+]+);base64,([A-Za-z0-9+/=]{64,})")
+_KIND_BY_EXT = {
+    "image": {"png", "jpg", "jpeg", "gif", "webp", "svg", "bmp"},
+    "audio": {"m4a", "mp3", "wav", "ogg", "opus", "flac"},
+    "video": {"mp4", "webm", "mov"},
+}
+_MIME = {"png": "image/png", "jpg": "image/jpeg", "jpeg": "image/jpeg", "gif": "image/gif",
+         "webp": "image/webp", "svg": "image/svg+xml", "m4a": "audio/mp4", "mp3": "audio/mpeg",
+         "wav": "audio/wav", "ogg": "audio/ogg", "opus": "audio/opus", "mp4": "video/mp4",
+         "webm": "video/webm", "mov": "video/quicktime", "pdf": "application/pdf"}
+
+
+def media_kind(ext: str) -> str:
+    for k, exts in _KIND_BY_EXT.items():
+        if ext in exts:
+            return k
+    return "file"
+
+
+def plan_media(msgs, cfg: dict):
+    """Occurrences of pasted media in messages: [{entryId, name, kind, mime, bytes_fn|bytes, key}]"""
+    out = []
+    for m in msgs:
+        if m["role"] != "user":
+            continue  # pasted media only ever arrives in user messages
+        entry_id = m["message_uid"] or str(m["id"])
+        text = " ".join(filter(None, [m["content"], m["display_metadata"]]))
+        for path in MEDIA_RE.findall(text):
+            path = path.strip()
+            if not path.startswith("/"):
+                continue
+            ext = path.rsplit(".", 1)[-1].lower() if "." in path else ""
+            try:
+                st = os.stat(path)
+                if not os.path.isfile(st.st_path if hasattr(st, "st_path") else path) or st.st_size > cfg["maxMediaBytes"]:
+                    continue
+            except OSError:
+                continue  # file gone — nothing to archive
+            def reader(p=path):
+                with open(p, "rb") as f:
+                    return f.read()
+            out.append({"entryId": entry_id, "name": os.path.basename(path), "kind": media_kind(ext),
+                        "mime": _MIME.get(ext, "application/octet-stream"), "bytes_fn": reader,
+                        "key": "file:" + path})
+        for mime, b64 in DATA_URI_RE.findall(text):
+            import base64
+            try:
+                blob = base64.b64decode(b64)
+            except Exception:
+                continue
+            if len(blob) > cfg["maxMediaBytes"]:
+                continue
+            ext = mime.split("/", 1)[1].split("+")[0]
+            out.append({"entryId": entry_id, "name": f"inline.{ext}", "kind": "image", "mime": mime,
+                        "bytes": blob, "key": "data:" + sha_hex(blob)[:16]})
+    return out
+
+
+def sync_media(ap, cfg, state, conn, sid, media_plan, prev):
+    """Upload media occurrences + rows. Returns count of new uploads."""
+    known = dict((prev or {}).get("media") or {})
+    added = 0
+    for item in media_plan:
+        blob = item.get("bytes") if "bytes" in item else item["bytes_fn"]()
+        asha = sha_hex(blob)
+        if known.get(item["key"]) == asha:
+            continue
+        ext = item["name"].rsplit(".", 1)[-1].lower() if "." in item["name"] else "bin"
+        fid = ("med-" + asha[:20] + ("." + ext if len(ext) <= 4 else ""))[:36]
+        try:
+            ap.create_file(cfg["bMedia"], fid, item["name"], blob)
+        except AppwriteError as e:
+            if not is_conflict(e):
+                raise  # conflict = already stored (dedupe across sessions)
+        ap.upsert_row(cfg["dbId"], cfg["tMedia"], "me-" + sha_hex((sid + ":" + item["entryId"] + ":" + item["key"]).encode())[:28], {
+            "sessionId": sid[:96], "entryId": item["entryId"][:64], "kind": item["kind"],
+            "name": item["name"][:256], "mime": item["mime"][:64], "sizeBytes": len(blob),
+            "sha256": asha, "fileId": fid, "timestamp": iso(datetime.now(timezone.utc).timestamp()),
+        })
+        known[item["key"]] = asha
+        added += 1
+    return known, added
+
+
+# --------------------------------------------------------------------------
 # Upload helpers (versioned file ids, same scheme as pi-appwrite-backup)
 # --------------------------------------------------------------------------
 
@@ -454,7 +548,15 @@ def sync_session(ap: Appwrite, cfg: dict, state: dict, conn: sqlite3.Connection,
     digest = sha_hex(jsonl)
     prev = state["sessions"].get(sid)
     if prev and prev.get("sha256") == digest:
-        return {"status": "unchanged", "sessionId": sid}
+        if prev.get("media") is not None:
+            return {"status": "unchanged", "sessionId": sid}
+        # transcript unchanged but media was never processed (media feature added later)
+        media_plan = plan_media(conn.execute(
+            "SELECT * FROM messages WHERE session_id = ? ORDER BY id", (sid,)).fetchall(), cfg)
+        known, added = sync_media(ap, cfg, state, conn, sid, media_plan, prev)
+        prev["media"] = known
+        save_state(state)
+        return {"status": "media-synced", "sessionId": sid, "artifacts": added}
 
     gz = gzip.compress(jsonl)
     now = iso(datetime.now(timezone.utc).timestamp())
@@ -501,15 +603,21 @@ def sync_session(ap: Appwrite, cfg: dict, state: dict, conn: sqlite3.Connection,
         known[p] = asha
         art_count += 1
 
-    # 4. session row last — presence with this sha marks a complete sync
+    # 4. media (pasted screenshots, voice messages, files)
+    media_plan = plan_media(conn.execute(
+        "SELECT * FROM messages WHERE session_id = ? ORDER BY id", (sid,)).fetchall(), cfg)
+    media_known, media_added = sync_media(ap, cfg, state, conn, sid, media_plan, prev)
+
+    # 5. Session row last — its presence with this sha marks a complete sync
     sess_row.update({"deviceId": state["deviceId"], "lastSyncAt": now,
                      "gzSizeBytes": len(gz), "sha256": digest, "fileId": file_id, "revision": rev})
     ap.upsert_row(db_id, cfg["tSessions"], "hs-" + sha_hex(sid.encode())[:24], sess_row)
 
-    state["sessions"][sid] = {"sha256": digest, "syncedAt": now, "files": files, "artifacts": known}
+    state["sessions"][sid] = {"sha256": digest, "syncedAt": now, "files": files,
+                              "artifacts": known, "media": media_known}
     save_state(state)
     return {"status": "synced", "sessionId": sid, "entries": sess_row["entryCount"],
-            "bytes": len(gz), "artifacts": art_count}
+            "bytes": len(gz), "artifacts": art_count, "media": media_added}
 
 
 def sync_by_id(sid: str) -> dict:

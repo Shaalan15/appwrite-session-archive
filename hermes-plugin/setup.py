@@ -76,6 +76,25 @@ SCHEMA = {
             ("fulltext", "f_messages_text", ["text"]),
         ],
     },
+    "media": {
+        "name": "Hermes session media (pasted images/audio/files)",
+        "columns": [
+            ("varchar", "sessionId", {"size": 96}),
+            ("varchar", "entryId", {"size": 64}),
+            ("varchar", "kind", {"size": 16}),
+            ("varchar", "name", {"size": 256}),
+            ("varchar", "mime", {"size": 64}),
+            ("integer", "sizeBytes", {}),
+            ("varchar", "sha256", {"size": 64}),
+            ("varchar", "fileId", {"size": 64}),
+            ("datetime", "timestamp", {}),
+        ],
+        "indexes": [
+            ("key", "k_media_session", ["sessionId"]),
+            ("key", "k_media_entry", ["entryId"]),
+            ("key", "k_media_sha", ["sha256"]),
+        ],
+    },
     "artifacts": {
         "name": "Hermes session artifacts (files written/edited)",
         "columns": [
@@ -146,6 +165,10 @@ def main():
     }))
     attempt(f"bucket {cfg['bArtifacts']}", lambda: ap._request("POST", "/storage/buckets", {
         "bucketId": cfg["bArtifacts"], "name": "Hermes session artifacts", "permissions": PERMS,
+        "fileSecurity": False, "enabled": True, "maximumFileSize": 30_000_000, "encryption": True,
+    }))
+    attempt(f"bucket {cfg['bMedia']}", lambda: ap._request("POST", "/storage/buckets", {
+        "bucketId": cfg["bMedia"], "name": "Hermes session media (pasted)", "permissions": PERMS,
         "fileSecurity": False, "enabled": True, "maximumFileSize": 30_000_000, "encryption": True,
     }))
 

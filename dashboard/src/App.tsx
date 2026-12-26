@@ -131,7 +131,28 @@ function SessionList() {
 }
 
 // ── transcript ──────────────────────────────────────────────────────────
-function Item({ it }: { it: TItem }) {
+function MediaView({ mm }: { mm: any }) {
+  const [url, setUrl] = useState("");
+  useEffect(() => {
+    let alive = true, objectUrl = "";
+    import("./api").then((api) => api.fetchMediaBlob(mm.fileId)
+      .then((b) => { objectUrl = URL.createObjectURL(b); if (alive) setUrl(objectUrl); })
+      .catch(() => {}));
+    return () => { alive = false; if (objectUrl) URL.revokeObjectURL(objectUrl); };
+  }, [mm.fileId]);
+  if (!url) return <div class="skel my-1" style={{ height: mm.kind === "image" ? "10rem" : "2.4rem", width: mm.kind === "image" ? "16rem" : "22rem" }} />;
+  if (mm.kind === "image") return <a href={url} target="_blank" rel="noreferrer"><img src={url} alt={mm.name} class="max-h-80 rounded border border-line my-1 hover:brightness-110" /></a>;
+  if (mm.kind === "audio") return (
+    <div class="my-1 flex items-center gap-2 bg-ink-800 border border-line-soft rounded px-2 py-1.5 w-fit max-w-full">
+      <span class="text-parch-500 text-[12px] shrink-0">🎤</span>
+      <audio controls preload="none" src={url} class="h-8 w-72 max-w-full" />
+      <a href={url} download={mm.name} class="text-[11px] text-parch-500 hover:text-brass shrink-0">↓</a>
+    </div>
+  );
+  return <a href={url} download={mm.name} class="inline-flex items-center gap-1.5 my-1 px-2 py-1 rounded bg-ink-800 border border-line-soft text-[12px] mono text-parch-300 hover:text-brass">📎 {mm.name}</a>;
+}
+
+function Item({ it, mediaList }: { it: TItem; mediaList: any[] }) {
   const label: Record<string, string> = { user: "You", assistant: "Assistant", tool: "Tool result", system: "Note" };
   const res = it.kind === "tool" && it.text ? humanizeResult(it.text) : null;
   return (
@@ -154,6 +175,12 @@ function Item({ it }: { it: TItem }) {
           : it.kind === "system" ? "italic text-parch-300"
           : "text-parch-100"}`}>{it.text}</div>
       )}
+      {(it.images || []).map((im, i) => (
+        <a key={"i" + i} href={`data:${im.mime};base64,${im.data}`} target="_blank" rel="noreferrer">
+          <img src={`data:${im.mime};base64,${im.data}`} alt="pasted" class="max-h-80 rounded border border-line my-1 hover:brightness-110" />
+        </a>
+      ))}
+      {mediaList.map((mm) => <MediaView key={mm.$id} mm={mm} />)}
       {it.tools.map((t, i) => (
         <details key={i} class="mt-1">
           <summary class="cursor-pointer text-[12px] text-parch-300 hover:text-brass select-none transition-colors">
@@ -171,6 +198,11 @@ const short = (s: string, n: number) => (s.length > n ? s.slice(0, n).replace(/\
 // ── detail ──────────────────────────────────────────────────────────────
 function Detail() {
   const row = S.selected.value;
+  const mediaBy = new Map<string, any[]>();
+  for (const mm of S.media.value) {
+    const arr = mediaBy.get(mm.entryId) || [];
+    arr.push(mm); mediaBy.set(mm.entryId, arr);
+  }
   if (!row) return <div class="flex-1 grid place-items-center text-parch-500">Pick a session on the left — or press <span class="mono mx-1 text-brass">j</span></div>;
   const Tab = ({ id, label }: { id: "transcript" | "artifacts" | "info"; label: string }) => (
     <button onClick={() => S.setTab(id)}
@@ -204,7 +236,9 @@ function Detail() {
       </div>
       <div key={row.sessionId} class="flex-1 overflow-y-auto p-4 min-w-0 fadein">
         {S.loadingDetail.value && <Skeleton lines={8} />}
-        {!S.loadingDetail.value && S.tab.value === "transcript" && (S.transcript.value || []).map((it, i) => <Item key={i} it={it} />)}
+        {!S.loadingDetail.value && S.tab.value === "transcript" && (S.transcript.value || []).map((it, i) => (
+          <Item key={i} it={it} mediaList={it.entryId ? (mediaBy.get(it.entryId) || []) : []} />
+        ))}
         {!S.loadingDetail.value && S.tab.value === "artifacts" && <Artifacts row={row} />}
         {!S.loadingDetail.value && S.tab.value === "info" && <Info row={row} />}
       </div>
