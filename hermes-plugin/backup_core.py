@@ -56,6 +56,7 @@ DEFAULTS = {
     "bArtifacts": "hermes-artifacts",
     "bMedia": "hermes-media",
     "keepRevisions": 3,
+    "idleCheckpointMinutes": 10,   # 0 = off; per-session idle auto-sync
     "maxTextChars": 16000,        # Appwrite mediumtext column ceiling
     "maxArtifactBytes": 2 * 1024 * 1024,
     "maxMediaBytes": 10 * 1024 * 1024,
@@ -543,11 +544,39 @@ def chunk_rows(rows, max_rows=90, max_bytes=3_000_000):
 # Sync
 # --------------------------------------------------------------------------
 
+def journal_rev(conn, sid: str) -> int:
+    """Highest change-journal revision for a session — Hermes appends one row per transcript write."""
+    row = conn.execute(
+        "SELECT MAX(revision) FROM sessions_change_journal WHERE session_id = ?", (sid,)).fetchone()
+    return int(row[0] or 0)
+
+
+def is_dirty(sid: str, state: dict) -> bool:
+    """Cheap live check against the change journal (no snapshot, no export).
+    Sessions synced before this feature get baselined without a re-sync."""
+    db = sqlite3.connect(f"file:{db_path()}?mode=ro", uri=True)
+    try:
+        cur = journal_rev(db, sid)
+    finally:
+        db.close()
+    prev = state["sessions"].get(sid)
+    if prev is None:
+        return True
+    if "journalRev" not in prev:
+        prev["journalRev"] = cur
+        save_state(state)
+        return False
+    return cur > prev["journalRev"]
+
+
 def sync_session(ap: Appwrite, cfg: dict, state: dict, conn: sqlite3.Connection, sid: str) -> dict:
     jsonl, sess_row, msg_rows, artifacts = export_session(conn, sid, cfg)
     digest = sha_hex(jsonl)
     prev = state["sessions"].get(sid)
     if prev and prev.get("sha256") == digest:
+        if "journalRev" not in prev:
+            prev["journalRev"] = journal_rev(conn, sid)
+            save_state(state)
         if prev.get("media") is not None:
             return {"status": "unchanged", "sessionId": sid}
         # transcript unchanged but media was never processed (media feature added later)
@@ -614,7 +643,8 @@ def sync_session(ap: Appwrite, cfg: dict, state: dict, conn: sqlite3.Connection,
     ap.upsert_row(db_id, cfg["tSessions"], "hs-" + sha_hex(sid.encode())[:24], sess_row)
 
     state["sessions"][sid] = {"sha256": digest, "syncedAt": now, "files": files,
-                              "artifacts": known, "media": media_known}
+                              "artifacts": known, "media": media_known,
+                              "journalRev": journal_rev(conn, sid)}
     save_state(state)
     return {"status": "synced", "sessionId": sid, "entries": sess_row["entryCount"],
             "bytes": len(gz), "artifacts": art_count, "media": media_added}

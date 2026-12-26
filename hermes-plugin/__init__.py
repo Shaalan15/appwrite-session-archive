@@ -1,9 +1,11 @@
 """hermes-appwrite-backup — back up Hermes sessions, messages and artifacts to a
 self-hosted Appwrite instance.
 
-Triggers (strictly end + manual, mirroring pi-appwrite-backup):
-  - on_session_finalize / on_session_reset / on_session_delete hooks
-  - /backup, /backup-all, /backup-search, /backup-status commands
+Triggers:
+  - on_session_finalize / on_session_reset / on_session_delete hooks (full sync)
+  - idle checkpoint: N minutes after a session's last turn (default 10, config
+    idleCheckpointMinutes, 0 = off), synced only if the change journal says it moved
+  - /backup-now, /backup-all, /backup-search, /backup-status commands
 
 Sync runs in a background thread so hook callbacks never hit the plugin
 hook_callback_timeout; failures are logged, never raised into the agent loop.
@@ -19,13 +21,62 @@ def _log(*a):
     print("[appwrite-backup]", *a, flush=True)
 
 
+_idle_timers: dict[str, threading.Timer] = {}
+_idle_lock = threading.Lock()
+
+
 def register(ctx):
     from . import backup_core as core
+
+    # ------------------------------------------------- idle checkpoint timers
+    def _arm_idle(sid: str):
+        try:
+            cfg = core.load_config()
+            mins = int(cfg.get("idleCheckpointMinutes", 10))
+        except Exception:
+            return
+        if mins <= 0 or not sid:
+            return
+
+        def fire():
+            with _idle_lock:
+                _idle_timers.pop(sid, None)
+            try:
+                if not core.is_dirty(sid, core.load_state()):
+                    return
+                r = core.sync_by_id(sid)
+                if r.get("status") in ("synced", "media-synced"):
+                    _log(f"idle-checkpoint: {sid[:20]} synced ({r.get('entries', '?')} entries, "
+                         f"{(r.get('bytes', 0) or 0) / 1024:.0f} KB gz)")
+            except Exception:
+                _log("idle-checkpoint exception\n" + traceback.format_exc())
+
+        with _idle_lock:
+            old = _idle_timers.get(sid)
+            if old:
+                old.cancel()
+            t = threading.Timer(mins * 60, fire)
+            t.daemon = True
+            _idle_timers[sid] = t
+            t.start()
+
+    def _cancel_idle(sid):
+        with _idle_lock:
+            t = _idle_timers.pop(sid, None)
+        if t:
+            t.cancel()
+
+    def on_turn_end(session_id=None, **kw):
+        # fires after EVERY response (turn-scoped despite the name) — used only
+        # to re-arm the idle timer; no network work happens here
+        if session_id:
+            _arm_idle(session_id)
 
     # ------------------------------------------------------------------ sync
     def _sync_bg(sid: str, label: str):
         def run():
             try:
+                _cancel_idle(sid)
                 r = core.sync_by_id(sid)
                 if r.get("status") == "synced":
                     _log(f"{label}: {sid[:20]} synced ({r.get('entries')} entries, "
@@ -50,6 +101,7 @@ def register(ctx):
         if session_id:
             _sync_bg(session_id, "session_delete")
 
+    ctx.register_hook("on_session_end", on_turn_end)
     ctx.register_hook("on_session_finalize", on_finalize)
     ctx.register_hook("on_session_reset", on_reset)
     ctx.register_hook("on_session_delete", on_delete)

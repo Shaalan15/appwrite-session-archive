@@ -1,5 +1,5 @@
 name: hermes-appwrite-backup
-version: 1.0.0
+version: 1.1.0
 description: "Back up every Hermes session — full transcript, per-message rows, and file artifacts — to a self-hosted Appwrite instance. Searchable, reconstructable archive; companion to pi-appwrite-backup."
 author: Shaalan
 kind: standalone

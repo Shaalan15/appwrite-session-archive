@@ -41,9 +41,13 @@ No third-party dependencies — Python stdlib only (urllib, sqlite3, gzip).
 
 ## Usage
 
-- Automatic: a session syncs when Hermes finalizes it (`on_session_finalize`), when you
+- Automatic (lifetime): a session syncs when Hermes finalizes it (`on_session_finalize`), when you
   `/new` or `/reset` it (`on_session_reset` archives the outgoing identity), and before
   deletion (`on_session_delete` — the archive outlives the local rows).
+- Automatic (idle): `idleCheckpointMinutes` (default 10, `0` = off) — after a session goes
+  that long without a new turn, a background timer checks Hermes' `sessions_change_journal`
+  for writes since the last sync and, if any, runs a full sync. The per-turn hook only
+  re-arms the timer; no network work happens on the hot path.
 - `/backup-now` — sync the current session right now (`/backup` is a built-in Hermes
   command, hence the name).
 - `/backup-all` — backfill every local session (unchanged ones skipped).
