@@ -168,6 +168,22 @@ function SessionList() {
 // ── transcript ──────────────────────────────────────────────────────────
 const jumpId = (it: TItem, i: number) => it.entryId ? `e-${it.entryId}` : `i-${i}`;
 
+/** Fullscreen image lightbox — opens in-app, closes via X, Esc, or backdrop click. */
+function Lightbox() {
+  const lb = S.lightbox.value;
+  if (!lb) return null;
+  const close = () => { S.lightbox.value = null; };
+  return (
+    <div class="fixed inset-0 z-[60] bg-black/85 grid place-items-center p-4" onClick={close}>
+      <button onClick={close} aria-label="Close" autoFocus
+        class="absolute top-3 right-4 text-3xl leading-none text-parch-100 hover:text-brass transition-colors">×</button>
+      {lb.name && <div class="absolute top-4 left-1/2 -translate-x-1/2 text-[12px] mono text-parch-300 bg-ink-900/80 border border-line-soft px-3 py-1 rounded max-w-[80vw] truncate">{lb.name}</div>}
+      <img src={lb.src} alt={lb.name || ""} onClick={(e) => e.stopPropagation()}
+        class="max-h-[90vh] max-w-[92vw] rounded-lg shadow-[0_10px_60px_rgba(0,0,0,.6)]" />
+    </div>
+  );
+}
+
 /** Your-message outline: brass ticks for user inputs only. Hover or touch
  *  expands the strip; sliding along it snaps the transcript between messages. */
 function Minimap({ items }: { items: TItem[] }) {
@@ -257,18 +273,17 @@ function Minimap({ items }: { items: TItem[] }) {
 /** Interactive widget previews: ::preview{file=...} resolved against archived artifacts,
  *  rendered inline where the directive appeared, themed with the dashboard's palette. */
 function PreviewCard({ path, agent }: { path: string; agent: Agent }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(true);
   const [raw, setRaw] = useState<string | null | undefined>(undefined);
   const [h, setH] = useState(480);
   const frame = useRef<HTMLIFrameElement | null>(null);
   const art = (S.artifacts.value || []).find((a: any) => a.path === path || String(a.path).endsWith(path) || path.endsWith(a.path));
   const name = path.split("/").pop();
-  const toggle = () => {
-    const next = !open;
-    setOpen(next);
-    if (next && raw === undefined && art)
+  useEffect(() => {
+    if (art && raw === undefined)
       api.fetchArtifactText(agent, art.fileId).then((t) => setRaw(t)).catch(() => setRaw(null));
-  };
+  }, [art]);
+  const toggle = () => setOpen((o: boolean) => !o);
   useEffect(() => {
     const onMsg = (e: MessageEvent) => {
       if (frame.current && e.source === frame.current.contentWindow && e.data && typeof e.data.__histH === "number")
@@ -341,7 +356,7 @@ function MediaView({ mm }: { mm: any }) {
     return () => { alive = false; if (objectUrl) URL.revokeObjectURL(objectUrl); };
   }, [mm.fileId]);
   if (!url) return <div class="skel my-1" style={{ height: mm.kind === "image" ? "10rem" : "2.4rem", width: mm.kind === "image" ? "16rem" : "22rem" }} />;
-  if (mm.kind === "image") return <a href={url} target="_blank" rel="noreferrer"><img src={url} alt={mm.name} class="max-h-80 rounded border border-line my-1 hover:brightness-110" /></a>;
+  if (mm.kind === "image") return <img src={url} alt={mm.name} onClick={() => (S.lightbox.value = { src: url, name: mm.name })} class="max-h-80 rounded border border-line my-1 cursor-zoom-in hover:brightness-110" />;
   if (mm.kind === "audio") return (
     <div class="my-1 flex items-center gap-2 bg-ink-800 border border-line-soft rounded px-2 py-1.5 w-fit max-w-full">
       <span class="text-parch-500 text-[12px] shrink-0">🎤</span>
@@ -381,11 +396,10 @@ function Item({ it, mediaList, idx, agent }: { it: TItem; mediaList: any[]; idx:
         : it.kind === "system" ? <div class="italic text-parch-300 text-[13px] pre-wrap">{it.text}</div>
         : <Md text={it.text} />
       )}
-      {(it.images || []).map((im, i) => (
-        <a key={"i" + i} href={`data:${im.mime};base64,${im.data}`} target="_blank" rel="noreferrer">
-          <img src={`data:${im.mime};base64,${im.data}`} alt="pasted" class="max-h-80 rounded border border-line my-1 hover:brightness-110" />
-        </a>
-      ))}
+      {(it.images || []).map((im, i) => {
+        const src = `data:${im.mime};base64,${im.data}`;
+        return <img key={"i" + i} src={src} alt="pasted" onClick={() => (S.lightbox.value = { src })} class="max-h-80 rounded border border-line my-1 cursor-zoom-in hover:brightness-110" />;
+      })}
       {mediaList.map((mm) => <MediaView key={mm.$id} mm={mm} />)}
       {(it.refs || []).length && !mediaList.length && !(it.images || []).length && it.kind !== "tool" ? (
         <div class="flex flex-wrap gap-1.5 my-1">
@@ -412,10 +426,17 @@ const short = (s: string, n: number) => (s.length > n ? s.slice(0, n).replace(/\
 // ── detail ──────────────────────────────────────────────────────────────
 function Detail() {
   const row = S.selected.value;
+  // map media to messages in document order; a file quoted again later (e.g. an
+  // assistant reply repeating the user's voice-message MEDIA line) renders only once
   const mediaBy = new Map<string, any[]>();
-  for (const mm of S.media.value) {
-    const arr = mediaBy.get(mm.entryId) || [];
-    arr.push(mm); mediaBy.set(mm.entryId, arr);
+  {
+    const seenFile = new Set<string>();
+    for (const it of S.transcript.value || []) {
+      if (!it.entryId) continue;
+      const rows = (S.media.value || []).filter((mm: any) => mm.entryId === it.entryId && !seenFile.has(mm.fileId));
+      for (const mm of rows) seenFile.add(mm.fileId);
+      if (rows.length) mediaBy.set(it.entryId, rows);
+    }
   }
   if (!row) return (
     <div class="flex-1 flex flex-col min-w-0">
@@ -640,7 +661,7 @@ export function App() {
       const tag = (e.target as HTMLElement)?.tagName;
       const typing = tag === "INPUT" || tag === "TEXTAREA";
       if (e.key === "/" && !typing) { e.preventDefault(); (document.getElementById("search-input") || document.getElementById("search-input-m"))?.focus(); return; }
-      if (e.key === "Escape") { (document.activeElement as HTMLElement)?.blur?.(); return; }
+      if (e.key === "Escape") { if (S.lightbox.value) { S.lightbox.value = null; return; } (document.activeElement as HTMLElement)?.blur?.(); return; }
       if (typing || e.metaKey || e.ctrlKey || e.altKey) return;
       if (e.key === "b" || e.key === "B") { S.railOpen.value = !S.railOpen.value; return; }
       const list = S.visible.value as any[];
@@ -671,6 +692,7 @@ export function App() {
         </>
       )}
       <Detail />
+      <Lightbox />
       {S.error.value && (
         <div class="fixed bottom-4 right-4 bg-del-bg border border-del-fg/40 text-del-fg text-sm rounded px-4 py-2 cursor-pointer"
           onClick={() => (S.error.value = "")}>
