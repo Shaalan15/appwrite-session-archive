@@ -431,10 +431,15 @@ function Detail() {
   const mediaBy = new Map<string, any[]>();
   {
     const seenFile = new Set<string>();
+    const all = S.media.value || [];
     for (const it of S.transcript.value || []) {
       if (!it.entryId) continue;
-      const rows = (S.media.value || []).filter((mm: any) => mm.entryId === it.entryId && !seenFile.has(mm.fileId));
-      for (const mm of rows) seenFile.add(mm.fileId);
+      const rows: any[] = [];
+      for (const mm of all) {
+        if (mm.entryId !== it.entryId || seenFile.has(mm.fileId)) continue;
+        seenFile.add(mm.fileId);
+        rows.push(mm);
+      }
       if (rows.length) mediaBy.set(it.entryId, rows);
     }
   }
