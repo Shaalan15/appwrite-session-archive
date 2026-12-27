@@ -196,17 +196,15 @@ function Minimap({ items }: { items: TItem[] }) {
     const sc = document.getElementById("tscroller");
     if (!sc) return;
     const compute = () => {
-      const sh = sc.scrollHeight || 1, sct = sc.getBoundingClientRect().top;
-      const ts: { pct: number; idx: number }[] = [];
-      items.forEach((it, i) => {
-        if (it.kind !== "user") return;
-        const el = document.getElementById(jumpId(it, i));
-        if (el) ts.push({ idx: i, pct: Math.min(99.6, Math.max(0, ((el.getBoundingClientRect().top - sct + sc.scrollTop) / sh) * 100)) });
-      });
-      setTicks(ts);
+      // rank-based placement: evenly distributed so every tick stays individually
+      // clickable even when two messages sit close together in the document
+      const users = items.map((it, i) => ({ it, i })).filter((x) => x.it.kind === "user");
+      setTicks(users.map((x, rank) => ({
+        idx: x.i,
+        pct: users.length > 1 ? (rank / (users.length - 1)) * 100 : 0,
+      })));
     };
     compute();
-    const t = setTimeout(compute, 500); // re-measure once content-visibility settles layout
     let raf = 0;
     const onScroll = () => {
       if (raf) return;
@@ -226,7 +224,7 @@ function Minimap({ items }: { items: TItem[] }) {
     };
     sc.addEventListener("scroll", onScroll, { passive: true });
     onScroll();
-    return () => { clearTimeout(t); sc.removeEventListener("scroll", onScroll); if (raf) cancelAnimationFrame(raf); };
+    return () => { sc.removeEventListener("scroll", onScroll); if (raf) cancelAnimationFrame(raf); };
   }, [items]);
   if (ticks.length < 2) return null;
 
