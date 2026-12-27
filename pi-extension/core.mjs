@@ -399,7 +399,8 @@ function chunkRows(rows, maxRows = 90, maxBytes = 3_000_000) {
  * Sync one session JSONL file to Appwrite. Idempotent: skips when sha unchanged.
  * Returns { status, sessionId, entries, artifacts, bytes }.
  */
-export async function syncSessionFile(filePath, cfg, state, clients) {
+export async function syncSessionFile(filePath, cfg, state, clients, onProgress) {
+  const say = typeof onProgress === "function" ? onProgress : () => {};
   const { tables, storage } = clients;
   const { raw, sha256, entries } = readSessionFile(filePath);
   const header = entries.find((e) => e.type === "session") ?? {};
@@ -413,16 +414,21 @@ export async function syncSessionFile(filePath, cfg, state, clients) {
   const stats = buildSessionStats(header, entries);
   const gz = gzipSync(raw);
   let title = prev?.title ?? null;
-  if (!title) title = await generateTitle(entries, cfg);
+  if (!title) { say("generating title…"); title = await generateTitle(entries, cfg); }
 
   // 1. Upload the gzipped transcript (new revision first, old deleted after — no gap).
+  say(`uploading transcript (${(gz.length / 1024).toFixed(0)} KB gz)…`);
   const baseId = "sid-" + sid.replace(/-/g, "").slice(0, 28);
   const up = await uploadVersioned(storage, B_SESSIONS, baseId, `${sid}.jsonl.gz`, gz, prev?.files, cfg.keepRevisions);
 
   // 2. Upsert message rows in batches.
   const msgRows = buildMessageRows(sid, entries, cfg);
+  say(`syncing ${msgRows.length} messages…`);
+  let rowsDone = 0;
   for (const chunk of chunkRows(msgRows)) {
     await tables.upsertRows(DB_ID, T_MESSAGES, chunk);
+    rowsDone += chunk.length;
+    say(`messages ${Math.min(rowsDone, msgRows.length)}/${msgRows.length}…`);
   }
 
   // 3. Artifacts: prefer current on-disk content, fall back to transcript reconstruction.
@@ -430,7 +436,10 @@ export async function syncSessionFile(filePath, cfg, state, clients) {
   const knownArtifacts = prev?.artifacts ?? {};
   const artifactShas = { ...knownArtifacts };
   let artifactCount = 0;
+  let artifactSeen = 0;
+  say(`checking ${plan.size} artifacts…`);
   for (const [p, info] of plan) {
+    artifactSeen++;
     let content = null;
     let source = "disk";
     try {
@@ -446,6 +455,7 @@ export async function syncSessionFile(filePath, cfg, state, clients) {
     if (content === null) continue;
     const asha = sha(content);
     if (knownArtifacts[p] === asha) continue; // already archived with this exact content
+    say(`artifact ${artifactCount + 1} new · ${basename(p)} (${(content.length / 1024).toFixed(0)} KB)…`);
     const artBase = "art-" + sha(sid + ":" + p).slice(0, 28);
     const aup = await uploadVersioned(storage, B_ARTIFACTS, artBase, basename(p), content, undefined, 1);
     await tables.upsertRow(DB_ID, T_ARTIFACTS, "a-" + sha(sid + ":" + p).slice(0, 32), {

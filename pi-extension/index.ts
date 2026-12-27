@@ -32,25 +32,35 @@ export default function (pi: ExtensionAPI) {
     }
   }
 
-  async function syncCurrentSession(rt: Runtime, ctx: ExtensionContext) {
+  async function syncCurrentSession(rt: Runtime, ctx: ExtensionContext, onProgress?: (m: string) => void) {
     const file = ctx.sessionManager.getSessionFile();
     if (!file) return { status: "skipped", reason: "ephemeral session (no file)" };
-    return core.syncSessionFile(file, rt.cfg, rt.state, rt.clients);
+    return core.syncSessionFile(file, rt.cfg, rt.state, rt.clients, onProgress);
   }
 
   pi.on("session_shutdown", async (_event, ctx) => {
     const rt = ensureRuntime();
     if (!rt) return;
+    const t0 = Date.now();
+    // Status line lives in the footer, which survives the editor being torn down;
+    // notify() here was what made the input box flash back into view.
+    ctx.ui.setStatus("appwrite-backup", "⟲ appwrite backup: reading session…");
     try {
-      const r = await withTimeout(syncCurrentSession(rt, ctx), 120_000, "appwrite backup");
+      const r = await withTimeout(
+        syncCurrentSession(rt, ctx, (m) => ctx.ui.setStatus("appwrite-backup", `⟲ appwrite backup · ${m}`)),
+        120_000, "appwrite backup",
+      );
+      const s = ((Date.now() - t0) / 1000).toFixed(1);
       if (r.status === "synced") {
-        ctx.ui.notify(
-          `Appwrite backup: ${r.entries} entries, ${(r.bytes / 1024).toFixed(0)} KB gz, ${r.artifacts} artifacts`,
-          "info",
-        );
+        ctx.ui.setStatus("appwrite-backup",
+          `✓ appwrite backup done in ${s}s · ${r.entries} entries, ${(r.bytes / 1024).toFixed(0)} KB gz, ${r.artifacts} artifacts`);
+      } else if (r.status === "unchanged") {
+        ctx.ui.setStatus("appwrite-backup", `✓ appwrite backup: already in sync (${s}s)`);
+      } else {
+        ctx.ui.setStatus("appwrite-backup", `appwrite backup skipped: ${r.reason ?? r.status}`);
       }
     } catch (e: any) {
-      ctx.ui.notify(`Appwrite backup FAILED: ${e.message}`, "error");
+      ctx.ui.setStatus("appwrite-backup", `✗ appwrite backup FAILED after ${((Date.now() - t0) / 1000).toFixed(1)}s: ${e.message}`);
     }
   });
 
