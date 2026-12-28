@@ -1,0 +1,1 @@
+{ "name": "share-resolver", "version": "1.0.0", "private": true, "type": "module", "dependencies": { "node-appwrite": "^33.1.0" } }
