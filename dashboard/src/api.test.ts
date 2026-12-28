@@ -36,16 +36,16 @@ describe("resolveShare (guest)", () => {
 });
 
 describe("owner CRUD", () => {
-  test("createShareFile posts FormData with token id + guests perm", async () => {
+  test("createShareFile posts FormData with token id + users perm", async () => {
     await api.createShareFile(TOKEN, '{"a":1}');
     expect(calls[0].url).toBe(`${EP}/storage/buckets/share-snapshots/files`);
     expect(calls[0].method).toBe("POST");
     expect(calls[0].body).toBeInstanceOf(FormData);
     expect(calls[0].body.get("fileId")).toBe(TOKEN);
-    expect(calls[0].body.get("permissions[]")).toBe('read("guests")');
+    expect(calls[0].body.get("permissions[]")).toBe('read("users")');
     expect(await (calls[0].body.get("file") as Blob).text()).toContain("1");
   });
-  test("createShareRow posts row with token id + guests perm", async () => {
+  test("createShareRow posts row with token id + users perm", async () => {
     await api.createShareRow(TOKEN, { agent: "pi", sessionId: "s1", title: "t", expiresAt: null });
     expect(calls[0].url).toBe(`${EP}/tablesdb/shares/tables/shares/rows`);
     expect(calls[0].method).toBe("POST");
@@ -53,7 +53,7 @@ describe("owner CRUD", () => {
     expect(JSON.parse(calls[0].body)).toEqual({
       rowId: TOKEN,
       data: { agent: "pi", sessionId: "s1", title: "t", expiresAt: null },
-      permissions: ['read("guests")'],
+      permissions: ['read("users")'],
     });
   });
   test("deleteShare deletes row then file", async () => {

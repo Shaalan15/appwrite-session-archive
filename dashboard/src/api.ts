@@ -147,13 +147,13 @@ export async function createShareFile(token: string, json: string): Promise<any>
   const form = new FormData();
   form.append("fileId", token);
   form.append("file", new Blob([json], { type: "application/json" }));
-  form.append("permissions[]", 'read("guests")');
+  form.append("permissions[]", 'read("users")');
   return reqWrite("POST", `/storage/buckets/${SHARE.bucket}/files`, { form });
 }
 
 export async function createShareRow(token: string, data: { agent: string; sessionId: string; title: string; expiresAt: string | null }): Promise<any> {
   return reqWrite("POST", `/tablesdb/${SHARE.db}/tables/${SHARE.table}/rows`, {
-    body: { rowId: token, data, permissions: ['read("guests")'] },
+    body: { rowId: token, data, permissions: ['read("users")'] },
   });
 }
 
