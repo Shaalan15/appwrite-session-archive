@@ -42,10 +42,10 @@ export default function (pi: ExtensionAPI) {
     const rt = ensureRuntime();
     if (!rt) return;
     const t0 = Date.now();
-    // During shutdown the TUI is frozen — setStatus/footer updates do not repaint.
-    // notify() is the only channel that renders, so progress goes through it.
-    const say = (m: string) => ctx.ui.notify(m, "info");
-    say("⟲ appwrite backup: syncing to Appwrite…");
+    // During shutdown the TUI render loop is dead — setStatus/notify are swallowed.
+    // Write straight to the terminal instead.
+    const say = (m: string) => { try { process.stdout.write(`⟲ ${m}\n`); } catch { /* ignore */ } };
+    say("appwrite backup: syncing to Appwrite…");
     try {
       const r = await withTimeout(
         syncCurrentSession(rt, ctx, say),
