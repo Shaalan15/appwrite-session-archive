@@ -134,7 +134,7 @@ async function reqWrite<T = any>(method: string, path: string, opts: { body?: an
   if (!opts.form) headers["Content-Type"] = "application/json";
   const r = await fetch(EP + path, {
     method,
-    credentials: "omit",
+    credentials: "include",
     headers,
     ...(opts.form ? { body: opts.form } : opts.body !== undefined ? { body: JSON.stringify(opts.body) } : {}),
   });

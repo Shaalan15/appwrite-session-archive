@@ -49,6 +49,7 @@ describe("owner CRUD", () => {
     await api.createShareRow(TOKEN, { agent: "pi", sessionId: "s1", title: "t", expiresAt: null });
     expect(calls[0].url).toBe(`${EP}/tablesdb/shares/tables/shares/rows`);
     expect(calls[0].method).toBe("POST");
+    expect(calls[0].credentials).toBe("include"); // session cookie must ride on writes
     expect(JSON.parse(calls[0].body)).toEqual({
       rowId: TOKEN,
       data: { agent: "pi", sessionId: "s1", title: "t", expiresAt: null },
