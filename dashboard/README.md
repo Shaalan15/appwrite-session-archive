@@ -28,6 +28,30 @@ session cookie, `credentials: "include"`). Tables/buckets are `read("users")` �
 nothing is public. Application-type users do **not** work (their sessions are
 ignored); use a regular user.
 
+## Share links
+
+Per-session public links: `https://history.nokrit.com/#/s/<token>` where `<token>` is a
+32-hex-char capability secret. Guests see a read-only snapshot of one session — nothing
+else in the archive is enumerable or public.
+
+- **Create:** open a chat → `share` → pick expiry (1h / 1 day / 7 days / 30 days / none) →
+  the dashboard uploads a point-in-time snapshot JSON and creates the control row.
+- **Expiry** is enforced **server-side** by the resolver function (Appwrite 2.x has no
+  row/file `$expireAt` — the function is why it exists). Revocation = delete the row
+  (instant); the dashboard's `shares` panel does this.
+- Shares are **frozen at creation**: later re-syncs of the source session do not update
+  an existing link. Re-share to refresh.
+
+Fixed IDs (provisioned by `share/setup.mjs`, idempotent — run once with `APPWRITE_API_KEY`):
+database `shares`, table `shares`, bucket `share-snapshots` (all `("users")` perms),
+function `share-resolver` (runtime node-22, `execute("any")`, scopes `rows.read` +
+`files.read`). Guests reach data **only** through the function; the function reads the
+table/bucket with its injected key.
+
+Gotchas: the executions REST takes the payload in the `body` field (not `data`); the
+node-22 runtime has no `res.status()` — return native `Response` objects; `req.bodyJson`
+throws on empty bodies.
+
 ## Notes for your own instance
 
 - Register the site's origin as a web **platform** in your Appwrite project (CORS).

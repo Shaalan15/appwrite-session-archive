@@ -16,7 +16,7 @@ Both agents write the **same table/bucket schema** (sessions / messages / artifa
 | Hermes plugin | `on_session_finalize` / `on_session_reset` / `on_session_delete` | `/backup-now` `/backup-all` `/backup-search` `/backup-status` |
 
 ## Setup
-See each component's README. Shared prerequisites: an Appwrite ≥2.6 instance, a secret API key (`database` + `files` scopes), and `APPWRITE_API_KEY` in the environment. The dashboard authenticates with a dedicated Appwrite user (cookie sessions) — tables stay `read("users")`, nothing is public.
+See each component's README. Shared prerequisites: an Appwrite ≥2.6 instance, a secret API key (`database` + `files` scopes), and `APPWRITE_API_KEY` in the environment. The dashboard authenticates with a dedicated Appwrite user (cookie sessions) — tables stay `read("users")`, nothing is public except per-session share links minted through the `share/` resolver function (see `dashboard/README.md`).
 
 ## Notes
 - Appwrite 2.6–2.8 TablesDB REST quirks (bulk-upsert verb, expanded query form, `equal` not `eq`, id length caps) are documented in the component READMEs — they cost real debugging time.
