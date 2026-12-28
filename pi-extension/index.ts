@@ -57,7 +57,6 @@ export default function (pi: ExtensionAPI) {
     // During shutdown the TUI render loop is dead — setStatus/notify are swallowed.
     // Write straight to the terminal instead.
     const say = (m: string) => { try { process.stdout.write(`⟲ ${m}\n`); } catch { /* ignore */ } };
-    say("appwrite backup: syncing to Appwrite…");
     try {
       const r = await withTimeout(
         core.syncSessionFile(file, rt.cfg, rt.state, rt.clients, say),
@@ -67,7 +66,7 @@ export default function (pi: ExtensionAPI) {
       if (r.status === "synced") {
         say(`✓ appwrite backup done in ${s}s · ${r.entries} entries, ${(r.bytes / 1024).toFixed(0)} KB gz, ${r.artifacts} artifacts`);
       } else if (r.status === "unchanged") {
-        say(`✓ appwrite backup: already in sync (${s}s)`);
+        // Nothing changed since the last sync — stay silent during shutdown.
       } else {
         say(`appwrite backup skipped: ${r.reason ?? r.status}`);
       }
