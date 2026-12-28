@@ -11,7 +11,7 @@ into `~/.pi/agent/sessions/`.
 |---|---|
 | Database `pi` → table `sessions` | One row per session/device: counts, models, token usage, cost, sha256, gz size, pointer to the transcript file |
 | Database `pi` → table `messages` | One row per transcript entry (user/assistant/tool results, model changes…) with a `fulltext` index on the text — searchable archive |
-| Database `pi` → table `artifacts` | One row per file Pi wrote/edited: path, op, size, sha256, pointer to the stored file |
+| Database `pi` → table `artifacts` | One row per file Pi wrote/edited plus `browser_screenshot` captures (path, op, size, sha256, pointer to the stored file) |
 | Bucket `pi-sessions` | `<sessionId>.jsonl.gz` (revisions as `…-rN`, last 3 kept) — the exact local file, byte-for-byte |
 | Bucket `pi-artifacts` | `<sha256>.<ext>` content-addressed artifact files (current disk content when available, else transcript reconstruction) |
 

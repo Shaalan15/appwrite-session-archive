@@ -197,8 +197,9 @@ function Artifact({ a, items, cwd }: { a: any; items: TItem[]; cwd: string }) {
         <span class="mono text-[12px] text-parch-100 truncate">{a.path.split("/").pop()}</span>
         <span class="text-[10px] text-parch-500">{a.op} · {a.source}{a.sizeBytes != null ? ` · ${a.sizeBytes} B` : ""}</span>
       </button>
-      {open && a.text == null && <div class="px-2 pb-2 text-[12px] text-parch-500">file too large to share</div>}
-      {open && a.text != null && (diff && diff.length ? (
+      {open && a.dataUrl && <img src={a.dataUrl} alt={a.path} class="max-h-[32rem] rounded border border-line mx-2 mb-2" />}
+      {open && !a.dataUrl && a.text == null && <div class="px-2 pb-2 text-[12px] text-parch-500">file too large to share</div>}
+      {open && !a.dataUrl && a.text != null && (diff && diff.length ? (
         <div class="px-2 pb-2 text-[12px] mono overflow-auto max-h-[32rem]">
           {diff.map((l, i) => l.t === "gap"
             ? <div key={i} class="py-0.5 text-[11px] text-parch-500">⋯ {l.n} unchanged</div>

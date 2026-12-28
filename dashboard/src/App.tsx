@@ -580,7 +580,8 @@ function Artifacts({ row }: { row: S.Row }) {
                 <ModeBtn id="file" label="File" enabled />
               </span>
             </div>
-            {oa.mode === "diff" && oa.diff ? <DiffView lines={oa.diff} />
+            {oa.dataUrl ? <div class="flex-1 overflow-auto p-3"><img src={oa.dataUrl} alt={oa.path} onClick={() => (S.lightbox.value = { src: oa.dataUrl!, name: oa.path.split("/").pop() })} class="max-h-[70vh] rounded border border-line cursor-zoom-in hover:brightness-110" /></div>
+              : oa.mode === "diff" && oa.diff ? <DiffView lines={oa.diff} />
               : oa.mode === "hunks" && oa.patches.length ? <HunkView patches={oa.patches} />
               : <pre class="flex-1 overflow-auto p-3 text-[12px] mono whitespace-pre-wrap break-all text-parch-100">{oa.text}</pre>}
           </>

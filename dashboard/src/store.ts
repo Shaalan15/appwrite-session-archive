@@ -30,6 +30,7 @@ export type OpenArt = {
   diff: (DiffLine | { t: "gap"; n: number })[] | null;
   patches: { old: string; new: string }[];
   mode: "diff" | "hunks" | "file";
+  dataUrl?: string | null;
 };
 export const loadingDetail = signal(false);
 export const railOpen = signal(true);
@@ -156,7 +157,11 @@ function download(blob: Blob, name: string) {
 
 export async function viewArtifact(agent: Agent, art: any, row: Row) {
   let text = "";
-  if ((art.sizeBytes || 0) > 512 * 1024) text = "[file larger than 512 KB — use Download]";
+  let dataUrl: string | null = null;
+  if (/\.(png|jpe?g|gif|webp|bmp|svg)$/i.test(art.path || "")) {
+    const blob = await api.fetchBlob(agent, "artBucket", art.fileId);
+    dataUrl = URL.createObjectURL(blob);
+  } else if ((art.sizeBytes || 0) > 512 * 1024) text = "[file larger than 512 KB — use Download]";
   else text = await api.fetchArtifactText(agent, art.fileId);
 
   // Reconstruct what this session did to the file, then pick the best view.
@@ -172,7 +177,7 @@ export async function viewArtifact(agent: Agent, art: any, row: Row) {
     mode = "hunks"; // file predates the session; no honest "before" exists
   }
   openArtifact.value = {
-    path: art.path, text, diff, mode,
+    path: art.path, text, diff, mode, dataUrl,
     patches: patches.map((p) => ({ old: p.old, new: p.new })),
   };
 }

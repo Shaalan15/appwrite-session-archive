@@ -305,13 +305,25 @@ export function planArtifacts(entries, cwd, cfg) {
     const segs = p.split(sep);
     return segs.some((s) => cfg.ignoreDirs.includes(s));
   };
+  // browser_screenshot reports its saved file in the tool RESULT, keyed by call id
+  const shots = new Map();
+  for (const e of entries) {
+    const m = e.message;
+    if (e.type !== "message" || !m || m.role !== "toolResult" || m.toolName !== "browser_screenshot") continue;
+    const text = Array.isArray(m.content) ? m.content.map((b) => b?.text || "").join("") : String(m.content || "");
+    const sm = /Screenshot saved: (\S+)/.exec(text);
+    if (sm && m.toolCallId) shots.set(m.toolCallId, sm[1]);
+  }
   for (const e of entries) {
     const m = e.message;
     if (e.type !== "message" || !m || m.role !== "assistant" || !Array.isArray(m.content)) continue;
     for (const b of m.content) {
       if (b?.type !== "toolCall") continue;
       const a = b.arguments ?? {};
-      if (b.name === "write" && typeof a.path === "string") {
+      if (b.name === "browser_screenshot" && shots.has(b.id)) {
+        const p = abs(shots.get(b.id));
+        if (!ignored(p)) byPath.set(p, { op: "screenshot", transcript: "", broken: false, ts: e.timestamp });
+      } else if (b.name === "write" && typeof a.path === "string") {
         const p = abs(a.path);
         if (!ignored(p)) byPath.set(p, { op: "write", transcript: typeof a.content === "string" ? a.content : "", broken: false, ts: e.timestamp });
       } else if (b.name === "edit" && typeof a.path === "string") {
@@ -409,6 +421,8 @@ export async function syncSessionFile(filePath, cfg, state, clients, onProgress)
 
   const prev = state.sessions[sid];
   if (prev && prev.sha256 === sha256) return { status: "unchanged", sessionId: sid };
+  // Only announce once there is actual work — callers use say() for progress on the frozen screen.
+  say("appwrite backup: syncing to Appwrite…");
 
   const slug = basename(dirname(filePath));
   const stats = buildSessionStats(header, entries);
