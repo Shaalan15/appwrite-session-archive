@@ -44,6 +44,7 @@ describe("owner CRUD", () => {
     expect(calls[0].body.get("fileId")).toBe(TOKEN);
     expect(calls[0].body.get("permissions[]")).toBe('read("users")');
     expect(await (calls[0].body.get("file") as Blob).text()).toContain("1");
+    expect((calls[0].body.get("file") as File).name).toContain(".json"); // bucket only accepts .json extensions
   });
   test("createShareRow posts row with token id + users perm", async () => {
     await api.createShareRow(TOKEN, { agent: "pi", sessionId: "s1", title: "t", expiresAt: null });

@@ -146,7 +146,7 @@ async function reqWrite<T = any>(method: string, path: string, opts: { body?: an
 export async function createShareFile(token: string, json: string): Promise<any> {
   const form = new FormData();
   form.append("fileId", token);
-  form.append("file", new Blob([json], { type: "application/json" }));
+  form.append("file", new File([json], `${token}.json`, { type: "application/json" }));
   form.append("permissions[]", 'read("users")');
   return reqWrite("POST", `/storage/buckets/${SHARE.bucket}/files`, { form });
 }
