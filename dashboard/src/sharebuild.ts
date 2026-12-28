@@ -39,7 +39,7 @@ export async function buildSnapshot(row: any, artifacts: any[], media: any[], f:
         const blob = await f.mediaBlob(row.agent, m.fileId);
         dataUrl = blob.size > MEDIA_CAP ? null : await blobToDataUrl(blob);
       }
-      return { name: m.name, kind: m.kind, mime: m.mime || "", entryId: m.entryId, dataUrl };
+      return { name: m.name, kind: m.kind, mime: m.mime || "", entryId: m.entryId, fileId: m.fileId, dataUrl };
     })),
   };
   const json = JSON.stringify(snap);

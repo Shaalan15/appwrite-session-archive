@@ -167,7 +167,7 @@ export async function listShares(): Promise<any[]> {
   return listRows(SHARE.db, SHARE.table);
 }
 
-export type ShareResult = { status: "ok"; snapshot: any } | { status: "expired" | "notfound" | "badtoken" };
+export type ShareResult = { status: "ok"; expiresAt: string | null; snapshot: any } | { status: "expired" | "notfound" | "badtoken" };
 
 /** Guest path: pure function call — no session header, no cookies. */
 export async function resolveShare(token: string): Promise<ShareResult> {
@@ -182,7 +182,7 @@ export async function resolveShare(token: string): Promise<ShareResult> {
   const code = d.responseStatusCode ?? d.response?.statusCode ?? 0;
   let payload: any = {};
   try { payload = JSON.parse(d.responseBody ?? d.response?.body ?? "{}"); } catch { /* keep empty */ }
-  if (code === 200 && payload.status === "ok") return { status: "ok", snapshot: payload.snapshot };
+  if (code === 200 && payload.status === "ok") return { status: "ok", expiresAt: payload.expiresAt ?? null, snapshot: payload.snapshot };
   if (code === 410) return { status: "expired" };
   if (code === 404) return { status: "notfound" };
   return { status: "badtoken" };

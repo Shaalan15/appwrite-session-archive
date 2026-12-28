@@ -8,6 +8,8 @@ import type { Agent } from "./config";
 import { Skeleton } from "./Skeleton";
 import { toolLabel, humanizeResult, hue, hueSoft } from "./toolview";
 import { Md } from "./md";
+import { parseShareRoute } from "./share";
+import { ShareView, ShareDialog, SharesPanel } from "./Share";
 
 /** Structured, labeled rendering of a tool call's arguments. */
 function ArgsBlock({ argsRaw }: { argsRaw: string }) {
@@ -424,6 +426,7 @@ const short = (s: string, n: number) => (s.length > n ? s.slice(0, n).replace(/\
 // ── detail ──────────────────────────────────────────────────────────────
 function Detail() {
   const row = S.selected.value;
+  const [sharing, setSharing] = useState(false);
   // map media to messages in document order; a file quoted again later (e.g. an
   // assistant reply repeating the user's voice-message MEDIA line) renders only once
   const mediaBy = new Map<string, any[]>();
@@ -468,6 +471,7 @@ function Detail() {
           <Badge agent={row.agent} />
           <span class="font-display text-xl font-semibold tracking-tight truncate">{sessionTitle(row)}</span>
           <span class="ml-auto flex gap-1 shrink-0">
+            <button onClick={() => setSharing(true)} class="text-[11px] px-2 py-1 rounded bg-ink-600 hover:bg-line text-brass transition-colors">share</button>
             <button onClick={() => S.exportSession(row, "gz")} class="text-[11px] px-2 py-1 rounded bg-ink-600 hover:bg-line text-parch-300 hover:text-parch-100 transition-colors">↓ .jsonl.gz</button>
             <button onClick={() => S.exportSession(row, "json")} class="text-[11px] px-2 py-1 rounded bg-ink-600 hover:bg-line text-parch-300 hover:text-parch-100 transition-colors">↓ .json</button>
           </span>
@@ -488,6 +492,7 @@ function Detail() {
           <Tab id="info" label="Info" />
         </div>
       </div>
+      {sharing && <ShareDialog row={row} artifacts={S.artifacts.value || []} media={[...new Map((S.media.value || []).map((m: any) => [m.fileId, m])).values()]} onClose={() => setSharing(false)} />}
       <div class="flex-1 relative min-w-0 min-h-0">
         <div id="tscroller" key={row.sessionId} class="h-full overflow-y-auto p-4 pr-8 md:pr-6 min-w-0 fadein">
           {S.loadingDetail.value && <Skeleton lines={8} />}
@@ -624,6 +629,7 @@ function Rail({ mobile = false }: { mobile?: boolean }) {
           class="grid place-items-center size-7 rounded border border-line text-parch-300 hover:text-brass hover:border-brass transition-colors text-[14px]"
         >◧</button>
         <ThemePicker />
+        <button onClick={() => (S.sharesPanel.value = true)} class="text-[11px] text-parch-500 hover:text-brass transition-colors">shares</button>
         <button onClick={S.doLogout} class="text-[11px] text-parch-500 hover:text-parch-100 transition-colors">sign out</button>
       </div>
       <div class="px-3 pb-2 flex gap-1.5">
@@ -657,6 +663,13 @@ function Rail({ mobile = false }: { mobile?: boolean }) {
 }
 
 export function App() {
+  const [hash, setHash] = useState(location.hash);
+  useEffect(() => {
+    const onHash = () => setHash(location.hash);
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
+  }, []);
+  const shareToken = parseShareRoute(hash);
   useEffect(() => { S.boot(); }, []);
   useEffect(() => { if (window.innerWidth < 768) S.drawerOpen.value = true; }, []);
   useEffect(() => {
@@ -677,6 +690,7 @@ export function App() {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
+  if (shareToken) return <ShareView token={shareToken} />;
   if (S.booting.value) return <div class="h-screen grid place-items-center bg-ink-900"><Skeleton lines={6} /></div>;
   if (!S.authed.value) return <Login />;
   return (
@@ -695,6 +709,7 @@ export function App() {
         </>
       )}
       <Detail />
+      {S.sharesPanel.value && <SharesPanel onClose={() => (S.sharesPanel.value = false)} />}
       <Lightbox />
       {S.error.value && (
         <div class="fixed bottom-4 right-4 bg-del-bg border border-del-fg/40 text-del-fg text-sm rounded px-4 py-2 cursor-pointer"

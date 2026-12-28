@@ -35,5 +35,5 @@ export default async ({ req, log }) => {
   let body = "";
   try { body = await storage.getFileDownload({ bucketId: BUCKET, fileId: token }); }
   catch { return json({ status: "nofile" }, 500); }
-  return json({ status: "ok", snapshot: JSON.parse(body) });
+  return json({ status: "ok", expiresAt: row.expiresAt || null, snapshot: JSON.parse(body) });
 };

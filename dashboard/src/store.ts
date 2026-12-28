@@ -34,6 +34,7 @@ export type OpenArt = {
 export const loadingDetail = signal(false);
 export const railOpen = signal(true);
 export const drawerOpen = signal(false);
+export const sharesPanel = signal(false);
 export const lightbox = signal<{ src: string; name?: string } | null>(null);
 export const theme = signal(document.documentElement.dataset.theme || "archive");
 
