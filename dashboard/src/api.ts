@@ -1,4 +1,4 @@
-import { EP, PROJ, AGENTS, type Agent } from "./config";
+import { EP, PROJ, AGENTS, SHARE, type Agent } from "./config";
 
 const SS_KEY = "hist.sess";
 export class AuthError extends Error {}
@@ -123,4 +123,67 @@ export async function fetchBlob(agent: Agent, kind: "bucket" | "artBucket", file
   });
   if (!r.ok) throw new Error(`download ${fileId} -> ${r.status}`);
   return r.blob();
+}
+
+// ── share links ─────────────────────────────────────────────────────────
+
+/** Session-authenticated write helper (the read-only req() above stays untouched). */
+async function reqWrite<T = any>(method: string, path: string, opts: { body?: any; form?: FormData } = {}): Promise<T> {
+  const s = sess();
+  const headers: Record<string, string> = { "X-Appwrite-Project": PROJ, ...(s ? { "X-Appwrite-Session": s.secret } : {}) };
+  if (!opts.form) headers["Content-Type"] = "application/json";
+  const r = await fetch(EP + path, {
+    method,
+    credentials: "omit",
+    headers,
+    ...(opts.form ? { body: opts.form } : opts.body !== undefined ? { body: JSON.stringify(opts.body) } : {}),
+  });
+  if (r.status === 401) { logout(); throw new AuthError("session expired"); }
+  if (!r.ok) throw new Error(`${path} -> ${r.status}`);
+  return r.json();
+}
+
+export async function createShareFile(token: string, json: string): Promise<any> {
+  const form = new FormData();
+  form.append("fileId", token);
+  form.append("file", new Blob([json], { type: "application/json" }));
+  form.append("permissions[]", 'read("guests")');
+  return reqWrite("POST", `/storage/buckets/${SHARE.bucket}/files`, { form });
+}
+
+export async function createShareRow(token: string, data: { agent: string; sessionId: string; title: string; expiresAt: string | null }): Promise<any> {
+  return reqWrite("POST", `/tablesdb/${SHARE.db}/tables/${SHARE.table}/rows`, {
+    body: { rowId: token, data, permissions: ['read("guests")'] },
+  });
+}
+
+/** Revoke = delete the control row (instant), then best-effort delete the payload file. */
+export async function deleteShare(token: string): Promise<void> {
+  await reqWrite("DELETE", `/tablesdb/${SHARE.db}/tables/${SHARE.table}/rows/${token}`);
+  await reqWrite("DELETE", `/storage/buckets/${SHARE.bucket}/files/${token}`).catch((e) => console.warn("share file delete failed:", e?.message || e));
+}
+
+export async function listShares(): Promise<any[]> {
+  return listRows(SHARE.db, SHARE.table);
+}
+
+export type ShareResult = { status: "ok"; snapshot: any } | { status: "expired" | "notfound" | "badtoken" };
+
+/** Guest path: pure function call — no session header, no cookies. */
+export async function resolveShare(token: string): Promise<ShareResult> {
+  const r = await fetch(`${EP}/functions/${SHARE.fn}/executions`, {
+    method: "POST",
+    credentials: "omit",
+    headers: { "Content-Type": "application/json", "X-Appwrite-Project": PROJ },
+    body: JSON.stringify({ body: JSON.stringify({ token }), async: false }),
+  });
+  if (!r.ok) throw new Error(`resolve ${token} -> ${r.status}`);
+  const d = await r.json();
+  const code = d.responseStatusCode ?? d.response?.statusCode ?? 0;
+  let payload: any = {};
+  try { payload = JSON.parse(d.responseBody ?? d.response?.body ?? "{}"); } catch { /* keep empty */ }
+  if (code === 200 && payload.status === "ok") return { status: "ok", snapshot: payload.snapshot };
+  if (code === 410) return { status: "expired" };
+  if (code === 404) return { status: "notfound" };
+  return { status: "badtoken" };
 }

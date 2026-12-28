@@ -5,3 +5,4 @@ export const AGENTS = {
   hermes: { db: "hermes", bucket: "hermes-sessions", artBucket: "hermes-artifacts", mediaTable: "media", mediaBucket: "hermes-media", label: "Hermes" },
 } as const;
 export type Agent = keyof typeof AGENTS;
+export const SHARE = { db: "shares", table: "shares", bucket: "share-snapshots", fn: "share-resolver" } as const;
