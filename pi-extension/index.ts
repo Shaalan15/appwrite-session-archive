@@ -2,6 +2,7 @@
 // Triggers: session_shutdown (automatic) + /backup, /backup-all, /backup-search, /backup-status.
 // Core logic lives in core.mjs so setup.mjs can reuse it outside Pi.
 
+import { existsSync } from "node:fs";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import * as core from "./core.mjs";
 
@@ -32,15 +33,26 @@ export default function (pi: ExtensionAPI) {
     }
   }
 
+  // Pi creates a session file lazily, only once the session has a conversation. A session
+  // that never got one (fresh /new or /clear) has a path but no file on disk — nothing to back up.
+  function sessionFileOnDisk(ctx: ExtensionContext): string | null {
+    const file = ctx.sessionManager.getSessionFile();
+    if (!file || !existsSync(file)) return null;
+    return file;
+  }
+
   async function syncCurrentSession(rt: Runtime, ctx: ExtensionContext, onProgress?: (m: string) => void) {
     const file = ctx.sessionManager.getSessionFile();
     if (!file) return { status: "skipped", reason: "ephemeral session (no file)" };
+    if (!existsSync(file)) return { status: "skipped", reason: "no conversation yet (session file not created)" };
     return core.syncSessionFile(file, rt.cfg, rt.state, rt.clients, onProgress);
   }
 
   pi.on("session_shutdown", async (_event, ctx) => {
     const rt = ensureRuntime();
     if (!rt) return;
+    const file = sessionFileOnDisk(ctx);
+    if (!file) return; // empty session — stay silent, there is nothing to sync
     const t0 = Date.now();
     // During shutdown the TUI render loop is dead — setStatus/notify are swallowed.
     // Write straight to the terminal instead.
@@ -48,7 +60,7 @@ export default function (pi: ExtensionAPI) {
     say("appwrite backup: syncing to Appwrite…");
     try {
       const r = await withTimeout(
-        syncCurrentSession(rt, ctx, say),
+        core.syncSessionFile(file, rt.cfg, rt.state, rt.clients, say),
         120_000, "appwrite backup",
       );
       const s = ((Date.now() - t0) / 1000).toFixed(1);
